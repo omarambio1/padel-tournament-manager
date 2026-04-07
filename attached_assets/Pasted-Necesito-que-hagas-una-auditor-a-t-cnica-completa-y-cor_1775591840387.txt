@@ -1,0 +1,225 @@
+Necesito que hagas una auditoría técnica completa y corrijas el error de la configuración de cuenta de transferencia global en la app.
+
+Problema actual:
+En la sección "Configuración" -> "Cuenta de transferencia por defecto":
+- aparece el mensaje "Error al cargar configuración"
+- al activar "Habilitar cuenta de transferencia global" y guardar, aparece "Error al guardar los cambios"
+
+No quiero una explicación superficial.
+Quiero que revises el proyecto actual, encuentres la causa real y la corrijas con código funcional.
+
+=====================================
+1. OBJETIVO
+=====================================
+
+Debes revisar y dejar funcionando correctamente el módulo de configuración global de cuenta bancaria por defecto del administrador.
+
+La funcionalidad correcta debe permitir:
+- cargar la configuración existente
+- mostrarla en la interfaz
+- activar o desactivar la cuenta global
+- editar los datos bancarios
+- guardar cambios sin error
+- reutilizar esta cuenta en torneos configurados para usar la cuenta global
+- reflejar estos cambios también en el portal público de inscripción
+
+=====================================
+2. AUDITORÍA OBLIGATORIA
+=====================================
+
+Antes de modificar, revisa y verifica punto por punto:
+
+A. FRONTEND
+- componente de la pantalla de configuración
+- estado del formulario
+- valores por defecto
+- nombre exacto de los campos enviados
+- endpoint que usa para cargar
+- endpoint que usa para guardar
+- método HTTP usado
+- estructura del payload
+- manejo de errores
+- si el toggle cambia correctamente el valor booleano
+- si el frontend intenta guardar aun cuando faltan campos requeridos
+
+B. BACKEND
+- rutas de configuración global
+- controladores
+- servicios
+- validaciones
+- nombres exactos de campos esperados
+- si existe lógica para crear el registro inicial si no existe
+- si el backend devuelve 404, 400, 500 o error de validación
+- si el backend responde con el JSON esperado por el frontend
+
+C. BASE DE DATOS / ORM
+- revisar el esquema actual
+- revisar si la tabla/modelo para configuración global existe realmente
+- revisar si las migraciones fueron aplicadas
+- revisar si el registro inicial existe
+- revisar si hay campos obligatorios que impiden guardar solo el toggle
+- revisar si hay errores de Prisma, SQL o tipos
+- revisar si los nombres en base de datos coinciden con los usados en backend
+
+D. INTEGRACIÓN
+- revisar si el módulo de configuración usa app_settings, admin_payment_settings o alguna tabla similar
+- revisar si el frontend y backend están usando el mismo modelo
+- revisar si hay nombres antiguos o refactor incompleto
+- revisar si hay valores hardcodeados o mocks que estén rompiendo el flujo
+
+=====================================
+3. DIAGNÓSTICO ESPERADO
+=====================================
+
+Quiero que identifiques la causa real exacta del error.
+Ejemplos de causas posibles que debes comprobar:
+- endpoint inexistente
+- ruta equivocada
+- payload con nombres distintos
+- validación que exige campos no enviados
+- tabla no creada
+- migración faltante
+- registro inicial inexistente
+- error de upsert
+- error por valores null
+- error de permisos
+- respuesta JSON incompatible con el frontend
+
+No te quedes en suposiciones.
+Revisa el código actual y corrígelo.
+
+=====================================
+4. SOLUCIÓN TÉCNICA REQUERIDA
+=====================================
+
+Implementa una solución robusta con estas reglas:
+
+A. CARGA DE CONFIGURACIÓN
+Cuando entro a "Configuración", la app debe:
+- intentar obtener la configuración global existente
+- si no existe registro aún, crear uno por defecto o devolver uno vacío válido
+- nunca romper la pantalla por ausencia del registro
+- mostrar los valores en el formulario sin error
+
+B. GUARDADO DE CONFIGURACIÓN
+Al guardar:
+- debe funcionar aunque solo cambie el toggle de habilitado/deshabilitado
+- no debe obligar a llenar todos los campos bancarios si bankAccountEnabled = false
+- si bankAccountEnabled = true, validar los campos necesarios de forma clara
+- usar create/update/upsert correctamente
+- devolver respuesta exitosa consistente
+
+C. VALIDACIONES
+Reglas recomendadas:
+- si la cuenta global está deshabilitada, permitir guardar sin banco, cuenta, rut, etc.
+- si la cuenta global está habilitada, exigir:
+  - bankName
+  - accountType
+  - accountNumber
+  - accountHolderName
+  - accountHolderRut
+  - transferEmail
+- transferPhone e instrucciones pueden ser opcionales
+
+D. UI/UX
+- mostrar errores reales del backend en vez de solo "Error al guardar los cambios"
+- mostrar éxito claro al guardar
+- deshabilitar botón mientras guarda
+- si faltan campos, resaltar cuáles son
+
+=====================================
+5. IMPLEMENTACIÓN REQUERIDA
+=====================================
+
+Revisa y corrige:
+
+1. Modelo de datos para configuración global
+2. Migraciones pendientes
+3. Seed o registro inicial si hace falta
+4. Endpoint GET de configuración global
+5. Endpoint PUT/PATCH/POST de guardado
+6. Validaciones backend
+7. Transformación de payload
+8. Formulario frontend
+9. Manejo de errores frontend
+10. Integración con torneos que usan cuenta global
+
+=====================================
+6. RESOLUCIÓN DE CUENTA PARA EL PORTAL PÚBLICO
+=====================================
+
+Además, verifica que el portal público de inscripción use correctamente esta configuración.
+
+La lógica correcta debe ser:
+- si el torneo usa cuenta personalizada -> mostrar esa
+- si usa cuenta global del administrador -> mostrar la configuración global guardada
+- si la cuenta global está deshabilitada o incompleta -> mostrar advertencia y no datos inválidos
+
+Corrige también cualquier bug en esa resolución.
+
+=====================================
+7. DEPURACIÓN OBLIGATORIA
+=====================================
+
+Necesito que agregues temporalmente o revises logs claros en:
+- carga de configuración
+- guardado de configuración
+- validaciones
+- resolución de cuenta para torneos
+
+Y luego dejes el código limpio.
+
+También corrige:
+- mensajes toast demasiado genéricos
+- errores silenciosos
+- promesas no manejadas
+- fetch/axios sin revisión de status code
+
+=====================================
+8. CASOS DE PRUEBA QUE DEBES DEJAR FUNCIONANDO
+=====================================
+
+Debes dejar funcionando al menos estos casos:
+
+Caso 1:
+- no existe configuración previa
+- abro Configuración
+- la pantalla carga sin error
+
+Caso 2:
+- activo cuenta global
+- lleno datos
+- guardo
+- se guarda correctamente
+
+Caso 3:
+- desactivo cuenta global
+- guardo sin llenar datos
+- se guarda correctamente
+
+Caso 4:
+- activo cuenta global pero faltan campos obligatorios
+- la app muestra errores claros y no rompe
+
+Caso 5:
+- un torneo configurado con cuenta global muestra correctamente esos datos en la inscripción pública
+
+Caso 6:
+- modifico la cuenta global
+- vuelvo al link público
+- aparecen los datos actualizados
+
+=====================================
+9. FORMA DE RESPUESTA Y TRABAJO
+=====================================
+
+No me des solo explicación.
+Quiero que:
+- revises el proyecto actual
+- detectes la causa real
+- modifiques directamente los archivos necesarios
+- arregles backend, frontend, modelo y migraciones
+- dejes el flujo funcionando de extremo a extremo
+
+Si encuentras más de un problema, corrige todos.
+Prioriza estabilidad, compatibilidad y funcionamiento real.
