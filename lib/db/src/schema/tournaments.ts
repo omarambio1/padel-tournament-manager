@@ -22,6 +22,9 @@ export const tournamentsTable = pgTable("tournaments", {
   registrationCloseAt: timestamp("registration_close_at"),
   registrationInstructions: text("registration_instructions"),
 
+  // Payment config mode: use admin global account or tournament-specific account
+  paymentConfigMode: text("payment_config_mode").notNull().default("custom_tournament_account"),
+
   // Bank transfer config
   bankAccountEnabled: boolean("bank_account_enabled").notNull().default(false),
   bankName: text("bank_name"),

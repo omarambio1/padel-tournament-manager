@@ -42,6 +42,7 @@ const TournamentWriteBody = z.object({
   registrationOpenAt: z.string().optional().nullable(),
   registrationCloseAt: z.string().optional().nullable(),
   registrationInstructions: z.string().optional().nullable(),
+  paymentConfigMode: z.enum(["default_admin_account", "custom_tournament_account"]).optional(),
   bankAccountEnabled: z.boolean().optional(),
   bankName: z.string().max(200).optional().nullable(),
   accountType: z.string().max(100).optional().nullable(),
@@ -77,6 +78,7 @@ router.post("/", async (req, res) => {
       registrationOpenAt: data.registrationOpenAt ? new Date(data.registrationOpenAt) : null,
       registrationCloseAt: data.registrationCloseAt ? new Date(data.registrationCloseAt) : null,
       registrationInstructions: data.registrationInstructions ?? null,
+      paymentConfigMode: data.paymentConfigMode ?? "custom_tournament_account",
       bankAccountEnabled: data.bankAccountEnabled ?? false,
       bankName: data.bankName ?? null,
       accountType: data.accountType ?? null,
@@ -156,6 +158,7 @@ router.put("/:id", async (req, res) => {
   if (data.registrationOpenAt !== undefined) updateData.registrationOpenAt = data.registrationOpenAt ? new Date(data.registrationOpenAt) : null;
   if (data.registrationCloseAt !== undefined) updateData.registrationCloseAt = data.registrationCloseAt ? new Date(data.registrationCloseAt) : null;
   if (data.registrationInstructions !== undefined) updateData.registrationInstructions = data.registrationInstructions;
+  if (data.paymentConfigMode !== undefined) updateData.paymentConfigMode = data.paymentConfigMode;
   if (data.bankAccountEnabled !== undefined) updateData.bankAccountEnabled = data.bankAccountEnabled;
   if (data.bankName !== undefined) updateData.bankName = data.bankName;
   if (data.accountType !== undefined) updateData.accountType = data.accountType;

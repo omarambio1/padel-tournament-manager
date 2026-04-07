@@ -12,6 +12,7 @@ import bracketsRouter from "./brackets";
 import storageRouter from "./storage";
 import publicRouter from "./public";
 import adminRegistrationsRouter from "./admin-registrations";
+import settingsRouter from "./settings";
 
 const router: IRouter = Router();
 
@@ -28,5 +29,6 @@ router.use("/tournaments/:tournamentId/categories/:categoryId/brackets", bracket
 router.use(storageRouter);
 router.use("/public", publicRouter);
 router.use("/admin/registration-requests", adminRegistrationsRouter);
+router.use("/admin/settings", settingsRouter);
 
 export default router;

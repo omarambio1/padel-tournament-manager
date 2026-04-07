@@ -5,10 +5,46 @@ import {
   categoriesTable,
   registrationRequestsTable,
   registrationPaymentProofsTable,
+  adminPaymentSettingsTable,
 } from "@workspace/db";
 import { eq, and, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ObjectStorageService } from "../lib/objectStorage";
+
+// Helper: resolve effective bank account data for a tournament
+async function resolveEffectiveBankData(t: typeof tournamentsTable.$inferSelect) {
+  if (t.paymentConfigMode === "default_admin_account") {
+    const rows = await db.select().from(adminPaymentSettingsTable).where(eq(adminPaymentSettingsTable.id, 1)).limit(1);
+    if (rows.length > 0) {
+      const g = rows[0];
+      return {
+        bankAccountEnabled: g.bankAccountEnabled,
+        bankName: g.bankName,
+        accountType: g.accountType,
+        accountNumber: g.accountNumber,
+        accountHolderName: g.accountHolderName,
+        accountHolderRut: g.accountHolderRut,
+        transferEmail: g.transferEmail,
+        transferPhone: g.transferPhone,
+        transferInstructions: g.transferInstructions,
+      };
+    }
+    // If no global settings found, return disabled
+    return { bankAccountEnabled: false, bankName: null, accountType: null, accountNumber: null, accountHolderName: null, accountHolderRut: null, transferEmail: null, transferPhone: null, transferInstructions: null };
+  }
+  // Use tournament's own settings
+  return {
+    bankAccountEnabled: t.bankAccountEnabled,
+    bankName: t.bankName,
+    accountType: t.accountType,
+    accountNumber: t.accountNumber,
+    accountHolderName: t.accountHolderName,
+    accountHolderRut: t.accountHolderRut,
+    transferEmail: t.transferEmail,
+    transferPhone: t.transferPhone,
+    transferInstructions: t.transferInstructions,
+  };
+}
 
 const router = Router();
 const storage = new ObjectStorageService();
@@ -64,8 +100,11 @@ router.get("/tournaments", async (req, res) => {
         (!t.registrationOpenAt || new Date(t.registrationOpenAt) <= now) &&
         (!t.registrationCloseAt || new Date(t.registrationCloseAt) >= now);
 
+      const bankData = await resolveEffectiveBankData(t);
+
       return {
         ...t,
+        ...bankData,
         createdAt: t.createdAt.toISOString(),
         updatedAt: t.updatedAt.toISOString(),
         registrationOpenAt: t.registrationOpenAt?.toISOString() ?? null,
@@ -142,8 +181,11 @@ router.get("/tournaments/:slug", async (req, res) => {
     (!t.registrationOpenAt || new Date(t.registrationOpenAt) <= now) &&
     (!t.registrationCloseAt || new Date(t.registrationCloseAt) >= now);
 
+  const bankData = await resolveEffectiveBankData(t);
+
   return res.json({
     ...t,
+    ...bankData,
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),
     registrationOpenAt: t.registrationOpenAt?.toISOString() ?? null,
@@ -251,8 +293,11 @@ router.post("/registration-requests", async (req, res) => {
     return res.status(400).json({ error: "Ya existe una solicitud de inscripción activa para uno de los jugadores en esta categoría" });
   }
 
+  // Resolve effective bank settings (tournament-specific or global admin)
+  const effectiveBank = await resolveEffectiveBankData(tournament);
+
   // Validate payment proof if bank transfer is enabled
-  if (tournament.bankAccountEnabled && !data.proofFileUrl) {
+  if (effectiveBank.bankAccountEnabled && !data.proofFileUrl) {
     return res.status(400).json({ error: "Se requiere comprobante de transferencia" });
   }
 
@@ -274,7 +319,7 @@ router.post("/registration-requests", async (req, res) => {
     }
   }
 
-  const paymentStatus = tournament.bankAccountEnabled
+  const paymentStatus = effectiveBank.bankAccountEnabled
     ? "under_review"
     : "not_required";
 

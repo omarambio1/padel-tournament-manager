@@ -14,6 +14,7 @@ import TorneosPublicPage from "@/pages/public/torneos";
 import TorneoDetailPage from "@/pages/public/torneo-detail";
 import InscripcionPage from "@/pages/public/inscripcion";
 import InscripcionesAdminPage from "@/pages/admin/inscripciones";
+import ConfiguracionPage from "@/pages/admin/configuracion";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -66,6 +67,7 @@ function Router() {
       <Route path="/tournaments/:id" component={() => <ProtectedRoute component={TournamentDetailPage} />} />
       <Route path="/tournaments/:tournamentId/categories/:categoryId" component={() => <ProtectedRoute component={CategoryDetailPage} />} />
       <Route path="/admin/inscripciones" component={() => <ProtectedRoute component={InscripcionesAdminPage} />} />
+      <Route path="/admin/configuracion" component={() => <ProtectedRoute component={ConfiguracionPage} />} />
 
       <Route component={NotFound} />
     </Switch>

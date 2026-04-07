@@ -12,6 +12,7 @@ import {
   Users,
   ClipboardList,
   Globe,
+  Settings,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -20,6 +21,7 @@ const navItems = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/tournaments", label: "Torneos", icon: Trophy },
   { href: "/admin/inscripciones", label: "Inscripciones", icon: ClipboardList },
+  { href: "/admin/configuracion", label: "Configuración", icon: Settings },
 ];
 
 function NavItem({ href, label, icon: Icon, onNav }: {

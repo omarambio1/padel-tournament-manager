@@ -7,3 +7,4 @@ export * from "./matches";
 export * from "./standings";
 export * from "./brackets";
 export * from "./registrations";
+export * from "./settings";

@@ -64,12 +64,19 @@ lib/
   - Dialog de detalle con acciones: aprobar, rechazar, poner en lista de espera, verificar/rechazar pago
   - Aprobación automáticamente crea la pareja en el torneo
 
+### Global Payment Settings (admin panel)
+- Nueva tabla `admin_payment_settings` (singleton, id=1) con los mismos campos bancarios del torneo
+- Página `/admin/configuracion` para editar la cuenta bancaria global del administrador
+- API: `GET /admin/settings/payment`, `PUT /admin/settings/payment`
+- Un torneo puede usar la cuenta global o una cuenta personalizada según `paymentConfigMode`
+
 ### Tournament Registration Config (per-tournament fields)
 - `slug` - URL amigable para acceso público
 - `publicRegistrationEnabled` - habilita la página pública
 - `registrationOpenAt / registrationCloseAt` - período de inscripción
 - `registrationInstructions` - instrucciones para inscribirse
-- `bankAccountEnabled / bankName / accountType / accountNumber / accountHolderName / accountHolderRut / transferEmail / transferPhone / transferInstructions` - datos bancarios para transferencia
+- `paymentConfigMode` - `default_admin_account` | `custom_tournament_account` (nuevo)
+- `bankAccountEnabled / bankName / accountType / accountNumber / accountHolderName / accountHolderRut / transferEmail / transferPhone / transferInstructions` - datos bancarios propios del torneo (usados solo si paymentConfigMode=custom_tournament_account)
 
 ### Category Registration Config (per-category fields)
 - `isPublicRegistrationEnabled` - habilita inscripción para esa categoría
@@ -81,6 +88,7 @@ lib/
 ## Database Schema (Key Tables)
 
 ### New Tables
+- `admin_payment_settings` - configuración bancaria global (singleton row id=1)
 - `registration_requests` - solicitudes de inscripción de parejas
   - Status: pending, approved, rejected, waitlist, cancelled
   - Payment status: pending, under_review, verified, rejected, not_required

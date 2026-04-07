@@ -24,7 +24,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { Plus, Pencil, Trash2, Users, ChevronRight, ArrowLeft, Trophy, MapPin, Calendar, Settings } from "lucide-react";
+import { Plus, Pencil, Trash2, Users, ChevronRight, ArrowLeft, Trophy, MapPin, Calendar, Settings, CreditCard, Globe, Lock } from "lucide-react";
 
 const categoryTypeOptions = [
   { value: "open", label: "Open" },
@@ -203,6 +203,72 @@ function CategoryFormDialog({ open, onClose, tournamentId, editData }: {
   );
 }
 
+function PaymentConfigCard({ tournamentId, tournament }: { tournamentId: number; tournament: any }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [saving, setSaving] = useState(false);
+  const [mode, setMode] = useState<string>((tournament as any).paymentConfigMode ?? "custom_tournament_account");
+
+  const handleSave = async (newMode: string) => {
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/tournaments/${tournamentId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paymentConfigMode: newMode }),
+      });
+      if (!res.ok) throw new Error("Error al guardar");
+      setMode(newMode);
+      queryClient.invalidateQueries({ queryKey: getGetTournamentQueryKey(tournamentId) });
+      toast({ title: "Configuración de pago actualizada" });
+    } catch {
+      toast({ title: "Error al guardar", variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <CreditCard className="w-4 h-4 text-muted-foreground" />
+            <CardTitle className="text-sm font-semibold">Configuración de pago por transferencia</CardTitle>
+          </div>
+          {mode === "default_admin_account" ? (
+            <Badge variant="outline" className="gap-1 border-blue-300 text-blue-700 bg-blue-50 text-xs">
+              <Globe className="w-3 h-3" /> Cuenta global
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="gap-1 border-slate-300 text-slate-600 text-xs">
+              <Lock className="w-3 h-3" /> Cuenta personalizada
+            </Badge>
+          )}
+        </div>
+      </CardHeader>
+      <CardContent>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <Select value={mode} onValueChange={(v) => { setMode(v); handleSave(v); }} disabled={saving}>
+            <SelectTrigger className="max-w-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="default_admin_account">Usar cuenta del administrador (global)</SelectItem>
+              <SelectItem value="custom_tournament_account">Usar cuenta personalizada de este torneo</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground flex-1">
+            {mode === "default_admin_account"
+              ? "Los datos de transferencia se tomarán de Configuración → Pagos."
+              : "Los datos de transferencia son los configurados específicamente para este torneo."}
+          </p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function TournamentDetailPage() {
   const params = useParams<{ id: string }>();
   const tournamentId = parseInt(params.id, 10);
@@ -294,6 +360,9 @@ export default function TournamentDetailPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Payment Config Card */}
+      <PaymentConfigCard tournamentId={tournamentId} tournament={tournament} />
 
       {/* Categories */}
       <div className="flex items-center justify-between">

@@ -22,7 +22,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Plus, Pencil, Trash2, Trophy, MapPin, Calendar, ChevronRight, Search } from "lucide-react";
+import { Plus, Pencil, Trash2, Trophy, MapPin, Calendar, ChevronRight, Search, CreditCard } from "lucide-react";
+import { Separator } from "@/components/ui/separator";
 
 const statusConfig = {
   draft: { label: "Borrador", variant: "secondary" as const },
@@ -38,6 +39,7 @@ const tournamentSchema = z.object({
   endDate: z.string().optional(),
   description: z.string().optional(),
   status: z.enum(["draft", "registration", "in_progress", "finished"]).default("draft"),
+  paymentConfigMode: z.enum(["default_admin_account", "custom_tournament_account"]).default("custom_tournament_account"),
 });
 
 type TournamentForm = z.infer<typeof tournamentSchema>;
@@ -54,19 +56,35 @@ function TournamentFormDialog({ open, onClose, editData }: {
 
   const form = useForm<TournamentForm>({
     resolver: zodResolver(tournamentSchema),
-    defaultValues: editData ? { ...editData } : { name: "", status: "draft" },
+    defaultValues: editData
+      ? { ...editData, paymentConfigMode: (editData as any).paymentConfigMode ?? "custom_tournament_account" }
+      : { name: "", status: "draft", paymentConfigMode: "custom_tournament_account" },
   });
 
   const isEdit = !!editData;
-  const isPending = createMutation.isPending || updateMutation.isPending;
+  const [isSaving, setIsSaving] = useState(false);
+  const isPending = createMutation.isPending || isSaving;
 
   const onSubmit = async (data: TournamentForm) => {
+    setIsSaving(true);
     try {
       if (isEdit && editData) {
-        await updateMutation.mutateAsync({ id: editData.id, data });
+        // Use fetch directly so paymentConfigMode is included
+        const res = await fetch(`/api/tournaments/${editData.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        });
+        if (!res.ok) throw new Error("Error al guardar");
         toast({ title: "Torneo actualizado" });
       } else {
-        await createMutation.mutateAsync({ data });
+        // Use fetch directly for create too
+        const res = await fetch("/api/tournaments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        });
+        if (!res.ok) throw new Error("Error al crear");
         toast({ title: "Torneo creado" });
       }
       queryClient.invalidateQueries({ queryKey: getListTournamentsQueryKey() });
@@ -74,6 +92,8 @@ function TournamentFormDialog({ open, onClose, editData }: {
       form.reset();
     } catch {
       toast({ title: "Error al guardar", variant: "destructive" });
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -139,6 +159,35 @@ function TournamentFormDialog({ open, onClose, editData }: {
                 <FormMessage />
               </FormItem>
             )} />
+
+            <Separator />
+            <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+              <CreditCard className="w-4 h-4" />
+              Configuración de pago por transferencia
+            </div>
+            <FormField control={form.control} name="paymentConfigMode" render={({ field }) => (
+              <FormItem>
+                <FormLabel>Cuenta bancaria a usar</FormLabel>
+                <Select onValueChange={field.onChange} value={field.value}>
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecciona una opción" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    <SelectItem value="default_admin_account">Usar cuenta del administrador (global)</SelectItem>
+                    <SelectItem value="custom_tournament_account">Usar cuenta personalizada de este torneo</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {field.value === "default_admin_account"
+                    ? "Se usará la cuenta configurada en Configuración → Pagos. Si no está configurada, no se mostrará info de pago."
+                    : "Se usarán los datos bancarios propios de este torneo (configurados en la página de inscripción pública)."}
+                </p>
+                <FormMessage />
+              </FormItem>
+            )} />
+
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
               <Button type="submit" disabled={isPending}>
