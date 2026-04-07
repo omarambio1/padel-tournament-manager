@@ -3,20 +3,38 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Padel Tournament Manager API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication operations
+  - name: tournaments
+    description: Tournament management
+  - name: categories
+    description: Category management
+  - name: pairs
+    description: Pair registration management
+  - name: groups
+    description: Group management
+  - name: matches
+    description: Match management
+  - name: standings
+    description: Standings and results
+  - name: brackets
+    description: Bracket/crossover management
+  - name: dashboard
+    description: Dashboard and summary data
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +42,704 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # AUTH
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login with username and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginBody"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Invalid credentials
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout current user
+      responses:
+        "200":
+          description: Logged out
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current user session
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSession"
+        "401":
+          description: Not authenticated
+
+  # DASHBOARD
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Get dashboard summary stats
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /dashboard/recent-results:
+    get:
+      operationId: getRecentResults
+      tags: [dashboard]
+      summary: Get recently loaded results
+      responses:
+        "200":
+          description: Recent match results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RecentResult"
+
+  /dashboard/pending-matches:
+    get:
+      operationId: getPendingMatches
+      tags: [dashboard]
+      summary: Get pending matches count by category
+      responses:
+        "200":
+          description: Pending matches
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PendingMatchSummary"
+
+  # TOURNAMENTS
+  /tournaments:
+    get:
+      operationId: listTournaments
+      tags: [tournaments]
+      summary: List all tournaments
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [draft, registration, in_progress, finished]
+      responses:
+        "200":
+          description: List of tournaments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Tournament"
+    post:
+      operationId: createTournament
+      tags: [tournaments]
+      summary: Create a new tournament
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTournamentBody"
+      responses:
+        "201":
+          description: Tournament created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tournament"
+
+  /tournaments/{id}:
+    get:
+      operationId: getTournament
+      tags: [tournaments]
+      summary: Get a tournament by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Tournament detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TournamentDetail"
+        "404":
+          description: Tournament not found
+    put:
+      operationId: updateTournament
+      tags: [tournaments]
+      summary: Update a tournament
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTournamentBody"
+      responses:
+        "200":
+          description: Tournament updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tournament"
+    delete:
+      operationId: deleteTournament
+      tags: [tournaments]
+      summary: Delete a tournament
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Tournament deleted
+
+  # CATEGORIES
+  /tournaments/{tournamentId}/categories:
+    get:
+      operationId: listCategories
+      tags: [categories]
+      summary: List categories for a tournament
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: includeDisabled
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: List of categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Category"
+    post:
+      operationId: createCategory
+      tags: [categories]
+      summary: Create a category in a tournament
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCategoryBody"
+      responses:
+        "201":
+          description: Category created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+
+  /tournaments/{tournamentId}/categories/{id}:
+    get:
+      operationId: getCategory
+      tags: [categories]
+      summary: Get a category by ID
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Category detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CategoryDetail"
+    put:
+      operationId: updateCategory
+      tags: [categories]
+      summary: Update a category
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCategoryBody"
+      responses:
+        "200":
+          description: Category updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+    delete:
+      operationId: deleteCategory
+      tags: [categories]
+      summary: Delete a category
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Category deleted
+
+  # PAIRS
+  /tournaments/{tournamentId}/categories/{categoryId}/pairs:
+    get:
+      operationId: listPairs
+      tags: [pairs]
+      summary: List pairs registered in a category
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of pairs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Pair"
+    post:
+      operationId: createPair
+      tags: [pairs]
+      summary: Register a pair in a category
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePairBody"
+      responses:
+        "201":
+          description: Pair registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Pair"
+
+  /tournaments/{tournamentId}/categories/{categoryId}/pairs/{id}:
+    put:
+      operationId: updatePair
+      tags: [pairs]
+      summary: Update a pair
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePairBody"
+      responses:
+        "200":
+          description: Pair updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Pair"
+    delete:
+      operationId: deletePair
+      tags: [pairs]
+      summary: Remove a pair from category
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Pair removed
+
+  # GROUPS
+  /tournaments/{tournamentId}/categories/{categoryId}/groups:
+    get:
+      operationId: listGroups
+      tags: [groups]
+      summary: List groups in a category
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of groups with pairs and standings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GroupDetail"
+
+  /tournaments/{tournamentId}/categories/{categoryId}/groups/generate:
+    post:
+      operationId: generateGroups
+      tags: [groups]
+      summary: Auto-generate groups for a category
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateGroupsBody"
+      responses:
+        "200":
+          description: Groups generated
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GroupDetail"
+
+  /tournaments/{tournamentId}/categories/{categoryId}/groups/{groupId}/matches/generate:
+    post:
+      operationId: generateGroupMatches
+      tags: [groups]
+      summary: Generate matches for a specific group
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: groupId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Matches generated
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Match"
+
+  # MATCHES
+  /tournaments/{tournamentId}/categories/{categoryId}/matches:
+    get:
+      operationId: listMatches
+      tags: [matches]
+      summary: List matches in a category
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: phase
+          in: query
+          schema:
+            type: string
+            enum: [group, bracket]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, in_progress, finished, walkover]
+      responses:
+        "200":
+          description: List of matches
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Match"
+
+  /tournaments/{tournamentId}/categories/{categoryId}/matches/{matchId}/result:
+    put:
+      operationId: submitMatchResult
+      tags: [matches]
+      summary: Submit or update a match result
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: matchId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitResultBody"
+      responses:
+        "200":
+          description: Result submitted and standings recalculated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Match"
+
+  # STANDINGS
+  /tournaments/{tournamentId}/categories/{categoryId}/standings:
+    get:
+      operationId: listStandings
+      tags: [standings]
+      summary: Get standings for all groups in a category
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Standings by group
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GroupStandings"
+
+  # BRACKETS
+  /tournaments/{tournamentId}/categories/{categoryId}/brackets:
+    get:
+      operationId: getBracket
+      tags: [brackets]
+      summary: Get bracket/crossover for a category
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Bracket data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bracket"
+
+  /tournaments/{tournamentId}/categories/{categoryId}/brackets/generate:
+    post:
+      operationId: generateBracket
+      tags: [brackets]
+      summary: Auto-generate bracket from group standings
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateBracketBody"
+      responses:
+        "200":
+          description: Bracket generated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bracket"
+
+  /tournaments/{tournamentId}/categories/{categoryId}/brackets/matches/{matchId}/result:
+    put:
+      operationId: submitBracketMatchResult
+      tags: [brackets]
+      summary: Submit a bracket match result
+      parameters:
+        - name: tournamentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: matchId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitResultBody"
+      responses:
+        "200":
+          description: Result submitted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BracketMatch"
+
 components:
   schemas:
     HealthStatus:
@@ -31,6 +747,625 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    LoginBody:
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+      required: [username, password]
+
+    AuthResponse:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/UserSession"
+        token:
+          type: string
+      required: [user]
+
+    UserSession:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        role:
+          type: string
+          enum: [admin, operator, public]
+        name:
+          type: string
+      required: [id, username, role, name]
+
+    DashboardSummary:
+      type: object
+      properties:
+        activeTournaments:
+          type: integer
+        activeCategories:
+          type: integer
+        pendingMatchesTotal:
+          type: integer
+        totalPairs:
+          type: integer
+        finishedMatchesToday:
+          type: integer
+      required: [activeTournaments, activeCategories, pendingMatchesTotal, totalPairs, finishedMatchesToday]
+
+    RecentResult:
+      type: object
+      properties:
+        matchId:
+          type: integer
+        tournamentName:
+          type: string
+        categoryName:
+          type: string
+        groupName:
+          type: string
+          nullable: true
+        pair1Name:
+          type: string
+        pair2Name:
+          type: string
+        score:
+          type: string
+        winnerId:
+          type: integer
+          nullable: true
+        playedAt:
+          type: string
+          format: date-time
+      required: [matchId, tournamentName, categoryName, pair1Name, pair2Name, score, playedAt]
+
+    PendingMatchSummary:
+      type: object
+      properties:
+        categoryId:
+          type: integer
+        categoryName:
+          type: string
+        tournamentName:
+          type: string
+        pendingCount:
+          type: integer
+      required: [categoryId, categoryName, tournamentName, pendingCount]
+
+    Tournament:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        venue:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          format: date
+          nullable: true
+        endDate:
+          type: string
+          format: date
+          nullable: true
+        status:
+          type: string
+          enum: [draft, registration, in_progress, finished]
+        description:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required: [id, name, status, createdAt, updatedAt]
+
+    TournamentDetail:
+      allOf:
+        - $ref: "#/components/schemas/Tournament"
+        - type: object
+          properties:
+            categories:
+              type: array
+              items:
+                $ref: "#/components/schemas/Category"
+          required: [categories]
+
+    CreateTournamentBody:
+      type: object
+      properties:
+        name:
+          type: string
+        venue:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          format: date
+          nullable: true
+        endDate:
+          type: string
+          format: date
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [draft, registration, in_progress, finished]
+      required: [name]
+
+    UpdateTournamentBody:
+      type: object
+      properties:
+        name:
+          type: string
+        venue:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          format: date
+          nullable: true
+        endDate:
+          type: string
+          format: date
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [draft, registration, in_progress, finished]
+
+    Category:
+      type: object
+      properties:
+        id:
+          type: integer
+        tournamentId:
+          type: integer
+        name:
+          type: string
+        type:
+          type: string
+          enum: [open, primera, segunda, tercera, cuarta, quinta, sexta, damas_a, damas_b, damas_c, mixto_a, mixto_b, mixto_c, custom]
+        isEnabled:
+          type: boolean
+        groupFormat:
+          type: string
+          enum: [round_robin, short_cross]
+        pairsPerGroup:
+          type: integer
+        qualifiersPerGroup:
+          type: integer
+        pointsWin:
+          type: integer
+        pointsLoss:
+          type: integer
+        pointsWalkover:
+          type: integer
+        hasBracket:
+          type: boolean
+        allowManualFixture:
+          type: boolean
+        status:
+          type: string
+          enum: [pending, active, cancelled, finished]
+        pairCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, tournamentId, name, type, isEnabled, groupFormat, pairsPerGroup, qualifiersPerGroup, pointsWin, pointsLoss, pointsWalkover, hasBracket, allowManualFixture, status, pairCount, createdAt]
+
+    CategoryDetail:
+      allOf:
+        - $ref: "#/components/schemas/Category"
+        - type: object
+          properties:
+            pairs:
+              type: array
+              items:
+                $ref: "#/components/schemas/Pair"
+            groups:
+              type: array
+              items:
+                $ref: "#/components/schemas/GroupDetail"
+          required: [pairs, groups]
+
+    CreateCategoryBody:
+      type: object
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum: [open, primera, segunda, tercera, cuarta, quinta, sexta, damas_a, damas_b, damas_c, mixto_a, mixto_b, mixto_c, custom]
+        isEnabled:
+          type: boolean
+        groupFormat:
+          type: string
+          enum: [round_robin, short_cross]
+        pairsPerGroup:
+          type: integer
+        qualifiersPerGroup:
+          type: integer
+        pointsWin:
+          type: integer
+        pointsLoss:
+          type: integer
+        pointsWalkover:
+          type: integer
+        hasBracket:
+          type: boolean
+        allowManualFixture:
+          type: boolean
+      required: [name, type]
+
+    UpdateCategoryBody:
+      type: object
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum: [open, primera, segunda, tercera, cuarta, quinta, sexta, damas_a, damas_b, damas_c, mixto_a, mixto_b, mixto_c, custom]
+        isEnabled:
+          type: boolean
+        groupFormat:
+          type: string
+          enum: [round_robin, short_cross]
+        pairsPerGroup:
+          type: integer
+        qualifiersPerGroup:
+          type: integer
+        pointsWin:
+          type: integer
+        pointsLoss:
+          type: integer
+        pointsWalkover:
+          type: integer
+        hasBracket:
+          type: boolean
+        allowManualFixture:
+          type: boolean
+        status:
+          type: string
+          enum: [pending, active, cancelled, finished]
+
+    Pair:
+      type: object
+      properties:
+        id:
+          type: integer
+        categoryId:
+          type: integer
+        name:
+          type: string
+        player1Name:
+          type: string
+        player2Name:
+          type: string
+        phone:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        registrationStatus:
+          type: string
+          enum: [pending, confirmed, cancelled]
+        seed:
+          type: integer
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, categoryId, name, player1Name, player2Name, registrationStatus, createdAt]
+
+    CreatePairBody:
+      type: object
+      properties:
+        name:
+          type: string
+        player1Name:
+          type: string
+        player2Name:
+          type: string
+        phone:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        seed:
+          type: integer
+          nullable: true
+      required: [name, player1Name, player2Name]
+
+    UpdatePairBody:
+      type: object
+      properties:
+        name:
+          type: string
+        player1Name:
+          type: string
+        player2Name:
+          type: string
+        phone:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        registrationStatus:
+          type: string
+          enum: [pending, confirmed, cancelled]
+        seed:
+          type: integer
+          nullable: true
+
+    GroupDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+        categoryId:
+          type: integer
+        name:
+          type: string
+        order:
+          type: integer
+        pairs:
+          type: array
+          items:
+            $ref: "#/components/schemas/Pair"
+        matches:
+          type: array
+          items:
+            $ref: "#/components/schemas/Match"
+        standings:
+          type: array
+          items:
+            $ref: "#/components/schemas/Standing"
+      required: [id, categoryId, name, order, pairs, matches, standings]
+
+    GenerateGroupsBody:
+      type: object
+      properties:
+        pairsPerGroup:
+          type: integer
+          minimum: 3
+          maximum: 8
+        randomize:
+          type: boolean
+      required: [pairsPerGroup]
+
+    Match:
+      type: object
+      properties:
+        id:
+          type: integer
+        categoryId:
+          type: integer
+        groupId:
+          type: integer
+          nullable: true
+        phase:
+          type: string
+          enum: [group, bracket]
+        pair1Id:
+          type: integer
+          nullable: true
+        pair2Id:
+          type: integer
+          nullable: true
+        pair1Name:
+          type: string
+          nullable: true
+        pair2Name:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [pending, in_progress, finished, walkover]
+        winnerId:
+          type: integer
+          nullable: true
+        score:
+          type: string
+          nullable: true
+        sets:
+          type: array
+          items:
+            $ref: "#/components/schemas/SetResult"
+        round:
+          type: integer
+          nullable: true
+        matchNumber:
+          type: integer
+          nullable: true
+        scheduledAt:
+          type: string
+          format: date-time
+          nullable: true
+        playedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, categoryId, phase, status, sets, createdAt]
+
+    SetResult:
+      type: object
+      properties:
+        setNumber:
+          type: integer
+        gamesTeam1:
+          type: integer
+        gamesTeam2:
+          type: integer
+      required: [setNumber, gamesTeam1, gamesTeam2]
+
+    SubmitResultBody:
+      type: object
+      properties:
+        sets:
+          type: array
+          items:
+            $ref: "#/components/schemas/SetResult"
+        isWalkover:
+          type: boolean
+        walkoverWinnerId:
+          type: integer
+          nullable: true
+      required: [sets]
+
+    Standing:
+      type: object
+      properties:
+        id:
+          type: integer
+        groupId:
+          type: integer
+        pairId:
+          type: integer
+        pairName:
+          type: string
+        position:
+          type: integer
+        played:
+          type: integer
+        won:
+          type: integer
+        lost:
+          type: integer
+        setsFor:
+          type: integer
+        setsAgainst:
+          type: integer
+        setsDiff:
+          type: integer
+        gamesFor:
+          type: integer
+        gamesAgainst:
+          type: integer
+        gamesDiff:
+          type: integer
+        points:
+          type: integer
+      required: [id, groupId, pairId, pairName, position, played, won, lost, setsFor, setsAgainst, setsDiff, gamesFor, gamesAgainst, gamesDiff, points]
+
+    GroupStandings:
+      type: object
+      properties:
+        groupId:
+          type: integer
+        groupName:
+          type: string
+        standings:
+          type: array
+          items:
+            $ref: "#/components/schemas/Standing"
+      required: [groupId, groupName, standings]
+
+    Bracket:
+      type: object
+      properties:
+        id:
+          type: integer
+        categoryId:
+          type: integer
+        status:
+          type: string
+          enum: [pending, in_progress, finished]
+        rounds:
+          type: array
+          items:
+            $ref: "#/components/schemas/BracketRound"
+        champion:
+          $ref: "#/components/schemas/Pair"
+          nullable: true
+      required: [id, categoryId, status, rounds]
+
+    BracketRound:
+      type: object
+      properties:
+        round:
+          type: integer
+        roundName:
+          type: string
+        matches:
+          type: array
+          items:
+            $ref: "#/components/schemas/BracketMatch"
+      required: [round, roundName, matches]
+
+    BracketMatch:
+      type: object
+      properties:
+        id:
+          type: integer
+        bracketId:
+          type: integer
+        round:
+          type: integer
+        matchNumber:
+          type: integer
+        pair1Id:
+          type: integer
+          nullable: true
+        pair2Id:
+          type: integer
+          nullable: true
+        pair1Name:
+          type: string
+          nullable: true
+        pair2Name:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [pending, in_progress, finished, walkover]
+        winnerId:
+          type: integer
+          nullable: true
+        score:
+          type: string
+          nullable: true
+        sets:
+          type: array
+          items:
+            $ref: "#/components/schemas/SetResult"
+        nextMatchId:
+          type: integer
+          nullable: true
+      required: [id, bracketId, round, matchNumber, status, sets]
+
+    GenerateBracketBody:
+      type: object
+      properties:
+        forceGenerate:
+          type: boolean
+        includeThirdPlace:
+          type: boolean
+      required: []

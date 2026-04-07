@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Pádel Tournament Manager"
+version = "1.0.0"
+id = "artifacts/padel-app"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 20548
+
+[services.development]
+run = "pnpm --filter @workspace/padel-app run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/padel-app", "run", "build" ]
+publicDir = "artifacts/padel-app/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "20548"
+BASE_PATH = "/"
