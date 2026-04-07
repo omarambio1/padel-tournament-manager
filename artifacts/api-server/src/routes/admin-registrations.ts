@@ -7,7 +7,7 @@ import {
   registrationPaymentProofsTable,
   pairsTable,
 } from "@workspace/db";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { ObjectStorageService } from "../lib/objectStorage";
 import { requireAuth } from "../middleware/auth";
@@ -75,6 +75,99 @@ router.get("/", async (req, res) => {
   return res.json(result);
 });
 
+// GET /api/admin/registration-requests/proof-file?url=... — serve proof file
+// NOTE: must be defined before /:id to avoid being captured by the parameterized route
+router.get("/proof-file", async (req, res) => {
+  const { url } = req.query;
+  if (!url || typeof url !== "string") {
+    return res.status(400).json({ error: "url parameter required" });
+  }
+
+  try {
+    const objectPath = storage.normalizeObjectEntityPath(url);
+    const file = await storage.getObjectEntityFile(objectPath);
+    const response = await storage.downloadObject(file);
+    const headers = Object.fromEntries(response.headers.entries());
+    res.set(headers);
+    const buffer = await response.arrayBuffer();
+    return res.send(Buffer.from(buffer));
+  } catch (err) {
+    return res.status(404).json({ error: "Archivo no encontrado" });
+  }
+});
+
+// GET /api/admin/registration-requests/promotable-alerts
+// Returns categories that have waitlist+verified registrations AND available spots
+// NOTE: must be defined before /:id
+router.get("/promotable-alerts", async (req, res) => {
+  // Find all categories that have at least one waitlist+verified registration
+  const waitlistVerified = await db
+    .select({
+      categoryId: registrationRequestsTable.categoryId,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(registrationRequestsTable)
+    .where(
+      and(
+        eq(registrationRequestsTable.status, "waitlist"),
+        eq(registrationRequestsTable.paymentStatus, "verified")
+      )
+    )
+    .groupBy(registrationRequestsTable.categoryId);
+
+  if (waitlistVerified.length === 0) return res.json([]);
+
+  const categoryIds = waitlistVerified.map((r) => r.categoryId);
+
+  // Count approved registrations per relevant category
+  const approvedCounts = await db
+    .select({
+      categoryId: registrationRequestsTable.categoryId,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(registrationRequestsTable)
+    .where(
+      and(
+        inArray(registrationRequestsTable.categoryId, categoryIds),
+        eq(registrationRequestsTable.status, "approved")
+      )
+    )
+    .groupBy(registrationRequestsTable.categoryId);
+
+  // Fetch category + tournament info
+  const categories = await db
+    .select({
+      id: categoriesTable.id,
+      name: categoriesTable.name,
+      maxPairs: categoriesTable.maxPairs,
+      tournamentId: categoriesTable.tournamentId,
+    })
+    .from(categoriesTable)
+    .where(inArray(categoriesTable.id, categoryIds));
+
+  const tournamentIds = [...new Set(categories.map((c) => c.tournamentId))];
+  const tournaments = await db
+    .select({ id: tournamentsTable.id, name: tournamentsTable.name })
+    .from(tournamentsTable)
+    .where(inArray(tournamentsTable.id, tournamentIds));
+
+  const approvedMap = Object.fromEntries(approvedCounts.map((r) => [r.categoryId, r.count]));
+  const tournamentMap = Object.fromEntries(tournaments.map((t) => [t.id, t.name]));
+  const waitlistMap = Object.fromEntries(waitlistVerified.map((r) => [r.categoryId, r.count]));
+
+  const alerts = categories
+    .map((cat) => {
+      const approved = approvedMap[cat.id] ?? 0;
+      const spotsLeft = cat.maxPairs != null ? Math.max(0, cat.maxPairs - approved) : null;
+      const promotableCount = waitlistMap[cat.id] ?? 0;
+      const hasSpots = spotsLeft === null || spotsLeft > 0;
+      return { categoryId: cat.id, categoryName: cat.name, tournamentId: cat.tournamentId, tournamentName: tournamentMap[cat.tournamentId] ?? "", promotableCount, spotsLeft, hasSpots };
+    })
+    .filter((a) => a.hasSpots && a.promotableCount > 0);
+
+  return res.json(alerts);
+});
+
 // GET /api/admin/registration-requests/:id — detail
 router.get("/:id", async (req, res) => {
   const id = parseInt(req.params.id, 10);
@@ -127,26 +220,6 @@ router.get("/:id", async (req, res) => {
       proofUrl: `/api/admin/registration-requests/proof-file?url=${encodeURIComponent(p.fileUrl)}`,
     })),
   });
-});
-
-// GET /api/admin/registration-requests/proof-file?url=... — serve proof file
-router.get("/proof-file", async (req, res) => {
-  const { url } = req.query;
-  if (!url || typeof url !== "string") {
-    return res.status(400).json({ error: "url parameter required" });
-  }
-
-  try {
-    const objectPath = storage.normalizeObjectEntityPath(url);
-    const file = await storage.getObjectEntityFile(objectPath);
-    const response = await storage.downloadObject(file);
-    const headers = Object.fromEntries(response.headers.entries());
-    res.set(headers);
-    const buffer = await response.arrayBuffer();
-    return res.send(Buffer.from(buffer));
-  } catch (err) {
-    return res.status(404).json({ error: "Archivo no encontrado" });
-  }
 });
 
 // PATCH /api/admin/registration-requests/:id/payment/verify

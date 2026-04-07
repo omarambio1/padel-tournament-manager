@@ -28,6 +28,7 @@ import {
   ArrowUpCircle,
   Users,
   Ban,
+  Sparkles,
 } from "lucide-react";
 
 type RegistrationStatus = "pending" | "approved" | "rejected" | "waitlist" | "cancelled";
@@ -71,6 +72,15 @@ interface CategoryStats {
   waitlistCount: number;
   spotsLeft: number | null;
   allowWaitlist: boolean;
+}
+
+interface PromotableAlert {
+  categoryId: number;
+  categoryName: string;
+  tournamentId: number;
+  tournamentName: string;
+  promotableCount: number;
+  spotsLeft: number | null;
 }
 
 const STATUS_LABELS: Record<RegistrationStatus, string> = {
@@ -129,6 +139,16 @@ export default function InscripcionesAdminPage() {
   const [paymentRejectingId, setPaymentRejectingId] = useState<number | null>(null);
 
   const [actionLoading, setActionLoading] = useState<number | null>(null);
+  const [promotableAlerts, setPromotableAlerts] = useState<PromotableAlert[]>([]);
+
+  const fetchPromotableAlerts = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/registration-requests/promotable-alerts");
+      if (res.ok) setPromotableAlerts(await res.json());
+    } catch {
+      // non-critical
+    }
+  }, []);
 
   const fetchRegistrations = useCallback(async () => {
     setLoading(true);
@@ -148,7 +168,8 @@ export default function InscripcionesAdminPage() {
 
   useEffect(() => {
     fetchRegistrations();
-  }, [fetchRegistrations]);
+    fetchPromotableAlerts();
+  }, [fetchRegistrations, fetchPromotableAlerts]);
 
   const fetchCategoryStats = useCallback(async (categoryId: number) => {
     setStatsLoading(true);
@@ -180,6 +201,7 @@ export default function InscripcionesAdminPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Error");
       await fetchRegistrations();
+      await fetchPromotableAlerts();
       setDetailOpen(false);
       toast({ title: successMsg ?? "Acción realizada correctamente" });
     } catch (err: any) {
@@ -227,18 +249,27 @@ export default function InscripcionesAdminPage() {
     new Map(registrations.filter((r) => r.tournament).map((r) => [r.tournament!.id, r.tournament!])).values()
   );
 
-  const filtered = registrations.filter((r) => {
-    if (filterTournament !== "all" && String(r.tournamentId) !== filterTournament) return false;
-    if (!search) return true;
-    const q = search.toLowerCase();
-    return (
-      r.player1Name.toLowerCase().includes(q) ||
-      r.player2Name.toLowerCase().includes(q) ||
-      (r.pairName ?? "").toLowerCase().includes(q) ||
-      r.player1Email.toLowerCase().includes(q) ||
-      r.player2Email.toLowerCase().includes(q)
-    );
-  });
+  const filtered = registrations
+    .filter((r) => {
+      if (filterTournament !== "all" && String(r.tournamentId) !== filterTournament) return false;
+      if (!search) return true;
+      const q = search.toLowerCase();
+      return (
+        r.player1Name.toLowerCase().includes(q) ||
+        r.player2Name.toLowerCase().includes(q) ||
+        (r.pairName ?? "").toLowerCase().includes(q) ||
+        r.player1Email.toLowerCase().includes(q) ||
+        r.player2Email.toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => {
+      // When viewing waitlist, sort oldest first (highest priority for promotion)
+      if (filterStatus === "waitlist") {
+        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      }
+      // Default: newest first (already ordered by server)
+      return 0;
+    });
 
   // Helper: spot availability for a registration's category (from loaded list)
   const getCategorySpotsInfo = (reg: RegistrationRequest) => {
@@ -264,6 +295,43 @@ export default function InscripcionesAdminPage() {
           <RefreshCw className="w-4 h-4" /> Actualizar
         </Button>
       </div>
+
+      {/* Promotable alerts banner */}
+      {promotableAlerts.length > 0 && (
+        <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 flex items-start gap-3">
+          <Sparkles className="w-5 h-5 text-blue-500 shrink-0 mt-0.5" />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-blue-800">
+              {promotableAlerts.length === 1
+                ? "Hay parejas listas para promover desde la lista de espera"
+                : `Hay ${promotableAlerts.length} categorías con parejas listas para promover`}
+            </p>
+            <ul className="mt-1 space-y-0.5">
+              {promotableAlerts.map((a) => (
+                <li key={a.categoryId} className="text-xs text-blue-700 flex items-center gap-1.5">
+                  <ArrowUpCircle className="w-3 h-3 shrink-0" />
+                  <span>
+                    <strong>{a.tournamentName}</strong> — {a.categoryName}:{" "}
+                    {a.promotableCount === 1 ? "1 pareja lista" : `${a.promotableCount} parejas listas`}
+                    {a.spotsLeft !== null && (
+                      <span className="text-blue-500"> · {a.spotsLeft} cupo{a.spotsLeft !== 1 ? "s" : ""} disponible{a.spotsLeft !== 1 ? "s" : ""}</span>
+                    )}
+                  </span>
+                  <button
+                    className="ml-1 text-blue-600 underline underline-offset-2 hover:text-blue-800"
+                    onClick={() => {
+                      setFilterStatus("waitlist");
+                      setFilterTournament(String(a.tournamentId));
+                    }}
+                  >
+                    Ver lista
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
 
       {/* Stats summary */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
@@ -407,7 +475,12 @@ export default function InscripcionesAdminPage() {
                         key={h}
                         className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap"
                       >
-                        {h}
+                        {h === "Fecha" && filterStatus === "waitlist" ? (
+                          <span className="flex items-center gap-1">
+                            Fecha
+                            <span className="text-blue-400 normal-case font-normal">(antigüedad ↑)</span>
+                          </span>
+                        ) : h}
                       </th>
                     )
                   )}
