@@ -3,8 +3,12 @@ import cors from "cors";
 import pinoHttp from "pino-http";
 import cookieParser from "cookie-parser";
 import session from "express-session";
+import ConnectPgSimple from "connect-pg-simple";
+import { pool as pgPool } from "@workspace/db";
 import router from "./routes";
 import { logger } from "./lib/logger";
+
+const PgSession = ConnectPgSimple(session);
 
 const app: Express = express();
 
@@ -36,13 +40,18 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use(session({
+  store: new PgSession({
+    pool: pgPool,
+    tableName: "session",
+    createTableIfMissing: false,
+  }),
   secret: process.env.SESSION_SECRET || "padel-secret-2024",
   resave: false,
   saveUninitialized: false,
   cookie: {
     secure: false,
     httpOnly: true,
-    maxAge: 24 * 60 * 60 * 1000, // 24 hours
+    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
   },
 }));
 
