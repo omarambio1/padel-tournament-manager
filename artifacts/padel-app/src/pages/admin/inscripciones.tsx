@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,15 +20,14 @@ import {
   CheckCircle,
   XCircle,
   Clock,
-  DollarSign,
-  Eye,
   FileText,
-  User,
-  Filter,
   RefreshCw,
   ExternalLink,
   AlertTriangle,
   Search,
+  ArrowUpCircle,
+  Users,
+  Ban,
 } from "lucide-react";
 
 type RegistrationStatus = "pending" | "approved" | "rejected" | "waitlist" | "cancelled";
@@ -62,6 +61,16 @@ interface RegistrationRequest {
     reviewStatus: string;
     uploadedAt: string;
   }>;
+}
+
+interface CategoryStats {
+  categoryId: number;
+  categoryName: string;
+  maxPairs: number | null;
+  approvedCount: number;
+  waitlistCount: number;
+  spotsLeft: number | null;
+  allowWaitlist: boolean;
 }
 
 const STATUS_LABELS: Record<RegistrationStatus, string> = {
@@ -108,6 +117,8 @@ export default function InscripcionesAdminPage() {
   // Detail dialog
   const [selectedReg, setSelectedReg] = useState<RegistrationRequest | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [categoryStats, setCategoryStats] = useState<CategoryStats | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
 
   // Action dialogs
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
@@ -139,7 +150,26 @@ export default function InscripcionesAdminPage() {
     fetchRegistrations();
   }, [fetchRegistrations]);
 
-  const doAction = async (id: number, endpoint: string, body?: object) => {
+  const fetchCategoryStats = useCallback(async (categoryId: number) => {
+    setStatsLoading(true);
+    try {
+      const res = await fetch(`/api/admin/registration-requests/category-stats/${categoryId}`);
+      if (res.ok) setCategoryStats(await res.json());
+    } catch {
+      // non-critical
+    } finally {
+      setStatsLoading(false);
+    }
+  }, []);
+
+  const openDetail = (reg: RegistrationRequest) => {
+    setSelectedReg(reg);
+    setCategoryStats(null);
+    setDetailOpen(true);
+    fetchCategoryStats(reg.categoryId);
+  };
+
+  const doAction = async (id: number, endpoint: string, body?: object, successMsg?: string) => {
     setActionLoading(id);
     try {
       const res = await fetch(`/api/admin/registration-requests/${id}/${endpoint}`, {
@@ -151,7 +181,7 @@ export default function InscripcionesAdminPage() {
       if (!res.ok) throw new Error(data.error || "Error");
       await fetchRegistrations();
       setDetailOpen(false);
-      toast({ title: "Acción realizada correctamente" });
+      toast({ title: successMsg ?? "Acción realizada correctamente" });
     } catch (err: any) {
       toast({ title: "Error", description: err.message, variant: "destructive" });
     } finally {
@@ -159,9 +189,16 @@ export default function InscripcionesAdminPage() {
     }
   };
 
-  const approveRegistration = (id: number) => doAction(id, "approve");
-  const markWaitlist = (id: number) => doAction(id, "mark-waitlist");
-  const verifyPayment = (id: number) => doAction(id, "payment/verify");
+  const approveRegistration = (id: number) => doAction(id, "approve", undefined, "Inscripción aprobada correctamente.");
+  const markWaitlist = (id: number) => doAction(id, "mark-waitlist", undefined, "Solicitud movida a lista de espera.");
+  const verifyPayment = (id: number) => doAction(id, "payment/verify", undefined, "Pago verificado correctamente.");
+  const promoteFromWaitlist = (id: number) =>
+    doAction(
+      id,
+      "promote",
+      undefined,
+      "La pareja fue promovida desde lista de espera y quedó inscrita oficialmente."
+    );
 
   const openRejectDialog = (id: number) => {
     setRejectingId(id);
@@ -170,7 +207,7 @@ export default function InscripcionesAdminPage() {
   };
   const confirmReject = async () => {
     if (!rejectingId || !rejectNotes.trim()) return;
-    await doAction(rejectingId, "reject", { adminNotes: rejectNotes });
+    await doAction(rejectingId, "reject", { adminNotes: rejectNotes }, "Inscripción rechazada.");
     setRejectDialogOpen(false);
   };
 
@@ -181,14 +218,14 @@ export default function InscripcionesAdminPage() {
   };
   const confirmPaymentReject = async () => {
     if (!paymentRejectingId) return;
-    await doAction(paymentRejectingId, "payment/reject", { notes: paymentRejectNotes });
+    await doAction(paymentRejectingId, "payment/reject", { notes: paymentRejectNotes }, "Pago rechazado.");
     setPaymentRejectDialogOpen(false);
   };
 
   // Tournaments for filter
-  const tournaments = Array.from(new Map(
-    registrations.filter((r) => r.tournament).map((r) => [r.tournament!.id, r.tournament!])
-  ).values());
+  const tournaments = Array.from(
+    new Map(registrations.filter((r) => r.tournament).map((r) => [r.tournament!.id, r.tournament!])).values()
+  );
 
   const filtered = registrations.filter((r) => {
     if (filterTournament !== "all" && String(r.tournamentId) !== filterTournament) return false;
@@ -202,6 +239,18 @@ export default function InscripcionesAdminPage() {
       r.player2Email.toLowerCase().includes(q)
     );
   });
+
+  // Helper: spot availability for a registration's category (from loaded list)
+  const getCategorySpotsInfo = (reg: RegistrationRequest) => {
+    // approvedCount from full list (approximation until category-stats is loaded)
+    const approvedInCat = registrations.filter(
+      (r) => r.categoryId === reg.categoryId && r.status === "approved"
+    ).length;
+    const waitlistInCat = registrations.filter(
+      (r) => r.categoryId === reg.categoryId && r.status === "waitlist"
+    ).length;
+    return { approvedInCat, waitlistInCat };
+  };
 
   return (
     <div className="p-6 space-y-6">
@@ -218,16 +267,19 @@ export default function InscripcionesAdminPage() {
 
       {/* Stats summary */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        {(["pending", "approved", "rejected", "waitlist"] as RegistrationStatus[]).map((s) => {
+        {(["pending", "waitlist", "approved", "rejected"] as RegistrationStatus[]).map((s) => {
           const count = registrations.filter((r) => r.status === s).length;
+          const isActive = filterStatus === s;
           return (
             <Card
               key={s}
-              className={`border cursor-pointer hover:shadow-md transition-shadow ${filterStatus === s ? "ring-2 ring-emerald-400" : ""}`}
-              onClick={() => setFilterStatus(filterStatus === s ? "all" : s)}
+              className={`border cursor-pointer hover:shadow-md transition-shadow ${isActive ? "ring-2 ring-emerald-400" : ""}`}
+              onClick={() => setFilterStatus(isActive ? "all" : s)}
             >
               <CardContent className="pt-4 pb-3 text-center">
-                <p className="text-2xl font-bold text-slate-800">{count}</p>
+                <p className={`text-2xl font-bold ${s === "waitlist" ? "text-blue-600" : s === "approved" ? "text-emerald-600" : s === "rejected" ? "text-red-500" : "text-slate-800"}`}>
+                  {count}
+                </p>
                 <p className="text-xs text-slate-500 mt-0.5">{STATUS_LABELS[s]}</p>
               </CardContent>
             </Card>
@@ -238,7 +290,9 @@ export default function InscripcionesAdminPage() {
           onClick={() => setFilterPaymentStatus(filterPaymentStatus === "under_review" ? "all" : "under_review")}
         >
           <CardContent className="pt-4 pb-3 text-center">
-            <p className="text-2xl font-bold text-amber-600">{registrations.filter((r) => r.paymentStatus === "under_review").length}</p>
+            <p className="text-2xl font-bold text-amber-600">
+              {registrations.filter((r) => r.paymentStatus === "under_review").length}
+            </p>
             <p className="text-xs text-slate-500 mt-0.5">Pagos en revisión</p>
           </CardContent>
         </Card>
@@ -270,7 +324,9 @@ export default function InscripcionesAdminPage() {
                 <SelectContent>
                   <SelectItem value="all">Todos los torneos</SelectItem>
                   {tournaments.map((t) => (
-                    <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>
+                    <SelectItem key={t.id} value={String(t.id)}>
+                      {t.name}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -285,7 +341,9 @@ export default function InscripcionesAdminPage() {
                 <SelectContent>
                   <SelectItem value="all">Todos</SelectItem>
                   {(Object.keys(STATUS_LABELS) as RegistrationStatus[]).map((s) => (
-                    <SelectItem key={s} value={s}>{STATUS_LABELS[s]}</SelectItem>
+                    <SelectItem key={s} value={s}>
+                      {STATUS_LABELS[s]}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -300,14 +358,25 @@ export default function InscripcionesAdminPage() {
                 <SelectContent>
                   <SelectItem value="all">Todos</SelectItem>
                   {(Object.keys(PAYMENT_LABELS) as PaymentStatus[]).map((s) => (
-                    <SelectItem key={s} value={s}>{PAYMENT_LABELS[s]}</SelectItem>
+                    <SelectItem key={s} value={s}>
+                      {PAYMENT_LABELS[s]}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
 
             {(filterStatus !== "all" || filterPaymentStatus !== "all" || filterTournament !== "all" || search) && (
-              <Button variant="ghost" size="sm" onClick={() => { setFilterStatus("all"); setFilterPaymentStatus("all"); setFilterTournament("all"); setSearch(""); }}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setFilterStatus("all");
+                  setFilterPaymentStatus("all");
+                  setFilterTournament("all");
+                  setSearch("");
+                }}
+              >
                 Limpiar filtros
               </Button>
             )}
@@ -332,122 +401,177 @@ export default function InscripcionesAdminPage() {
             <table className="w-full text-sm">
               <thead className="bg-slate-50 border-b">
                 <tr>
-                  {["Fecha", "Torneo / Categoría", "Pareja", "Monto", "Estado", "Pago", "Comprobante", "Acciones"].map((h) => (
-                    <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
-                  ))}
+                  {["Fecha", "Torneo / Categoría", "Pareja", "Monto", "Estado", "Pago", "Comprobante", "Acciones"].map(
+                    (h) => (
+                      <th
+                        key={h}
+                        className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap"
+                      >
+                        {h}
+                      </th>
+                    )
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filtered.map((reg) => (
-                  <tr key={reg.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-4 py-3 text-slate-500 whitespace-nowrap text-xs">
-                      {new Date(reg.createdAt).toLocaleDateString("es-CL")}
-                    </td>
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-slate-800 text-xs">{reg.tournament?.name ?? "—"}</p>
-                      <p className="text-slate-400 text-xs">{reg.category?.name ?? "—"}</p>
-                    </td>
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-slate-800">{reg.pairName || `${reg.player1Name} / ${reg.player2Name}`}</p>
-                      <p className="text-xs text-slate-400">{reg.player1Email}</p>
-                    </td>
-                    <td className="px-4 py-3 font-semibold text-slate-700">
-                      {reg.paymentAmount ? `$${Number(reg.paymentAmount).toLocaleString("es-CL")}` : "—"}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${STATUS_COLORS[reg.status]}`}>
-                        {STATUS_LABELS[reg.status]}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${PAYMENT_COLORS[reg.paymentStatus]}`}>
-                        {PAYMENT_LABELS[reg.paymentStatus]}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      {reg.proofs.length > 0 ? (
-                        <a
-                          href={`/api${reg.proofs[0].proofUrl}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-emerald-600 hover:text-emerald-700 text-xs font-medium"
+                {filtered.map((reg) => {
+                  const { approvedInCat, waitlistInCat } = getCategorySpotsInfo(reg);
+                  return (
+                    <tr key={reg.id} className="hover:bg-slate-50 transition-colors">
+                      <td className="px-4 py-3 text-slate-500 whitespace-nowrap text-xs">
+                        {new Date(reg.createdAt).toLocaleDateString("es-CL")}
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="font-medium text-slate-800 text-xs">{reg.tournament?.name ?? "—"}</p>
+                        <p className="text-slate-400 text-xs">{reg.category?.name ?? "—"}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="font-medium text-slate-800">
+                          {reg.pairName || `${reg.player1Name} / ${reg.player2Name}`}
+                        </p>
+                        <p className="text-xs text-slate-400">{reg.player1Email}</p>
+                      </td>
+                      <td className="px-4 py-3 font-semibold text-slate-700">
+                        {reg.paymentAmount
+                          ? `$${Number(reg.paymentAmount).toLocaleString("es-CL")}`
+                          : "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${STATUS_COLORS[reg.status]}`}
                         >
-                          <FileText className="w-3.5 h-3.5" />
-                          Ver
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      ) : (
-                        <span className="text-slate-300 text-xs">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-7 px-2 text-xs"
-                          onClick={() => { setSelectedReg(reg); setDetailOpen(true); }}
+                          {STATUS_LABELS[reg.status]}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${PAYMENT_COLORS[reg.paymentStatus]}`}
                         >
-                          <Eye className="w-3.5 h-3.5" />
-                        </Button>
-
-                        {reg.paymentStatus === "under_review" && reg.status !== "approved" && (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 px-2 text-xs text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
-                              disabled={actionLoading === reg.id}
-                              onClick={() => verifyPayment(reg.id)}
-                            >
-                              <CheckCircle className="w-3.5 h-3.5" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 px-2 text-xs text-red-500 hover:text-red-600 hover:bg-red-50"
-                              onClick={() => openPaymentRejectDialog(reg.id)}
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                            </Button>
-                          </>
+                          {PAYMENT_LABELS[reg.paymentStatus]}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        {reg.proofs.length > 0 ? (
+                          <a
+                            href={`/api${reg.proofs[0].proofUrl}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-emerald-600 hover:text-emerald-700 text-xs font-medium"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            Ver
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        ) : (
+                          <span className="text-slate-300 text-xs">—</span>
                         )}
-
-                        {(reg.status === "pending" || reg.status === "waitlist") && reg.paymentStatus === "verified" && (
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {/* Detail button */}
                           <Button
                             size="sm"
-                            className="h-7 px-2 text-xs bg-emerald-600 hover:bg-emerald-700"
-                            disabled={actionLoading === reg.id}
-                            onClick={() => approveRegistration(reg.id)}
+                            variant="ghost"
+                            className="h-7 px-2 text-xs"
+                            title="Ver detalle"
+                            onClick={() => openDetail(reg)}
                           >
-                            Aprobar
+                            <FileText className="w-3.5 h-3.5" />
                           </Button>
-                        )}
 
-                        {reg.status === "pending" && (
-                          <>
+                          {/* Verify / reject payment */}
+                          {reg.paymentStatus === "under_review" && reg.status !== "approved" && (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 px-2 text-xs text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                                title="Verificar pago"
+                                disabled={actionLoading === reg.id}
+                                onClick={() => verifyPayment(reg.id)}
+                              >
+                                <CheckCircle className="w-3.5 h-3.5" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 px-2 text-xs text-red-500 hover:text-red-600 hover:bg-red-50"
+                                title="Rechazar pago"
+                                onClick={() => openPaymentRejectDialog(reg.id)}
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                              </Button>
+                            </>
+                          )}
+
+                          {/* Approve (pending with verified payment) */}
+                          {reg.status === "pending" && reg.paymentStatus === "verified" && (
                             <Button
                               size="sm"
-                              variant="ghost"
-                              className="h-7 px-2 text-xs text-blue-500 hover:bg-blue-50"
-                              onClick={() => markWaitlist(reg.id)}
+                              className="h-7 px-2 text-xs bg-emerald-600 hover:bg-emerald-700"
+                              title="Aprobar inscripción"
+                              disabled={actionLoading === reg.id}
+                              onClick={() => approveRegistration(reg.id)}
                             >
-                              <Clock className="w-3.5 h-3.5" />
+                              Aprobar
                             </Button>
+                          )}
+
+                          {/* Promote from waitlist */}
+                          {reg.status === "waitlist" && (
+                            <Button
+                              size="sm"
+                              className="h-7 px-2 text-xs bg-blue-600 hover:bg-blue-700 gap-1"
+                              title="Promover desde lista de espera"
+                              disabled={actionLoading === reg.id || reg.paymentStatus !== "verified"}
+                              onClick={() => promoteFromWaitlist(reg.id)}
+                            >
+                              <ArrowUpCircle className="w-3 h-3" />
+                              Promover
+                            </Button>
+                          )}
+
+                          {/* Move to waitlist / reject (pending only) */}
+                          {reg.status === "pending" && (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 px-2 text-xs text-blue-500 hover:bg-blue-50"
+                                title="Mover a lista de espera"
+                                onClick={() => markWaitlist(reg.id)}
+                              >
+                                <Clock className="w-3.5 h-3.5" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 px-2 text-xs text-red-400 hover:bg-red-50"
+                                title="Rechazar"
+                                onClick={() => openRejectDialog(reg.id)}
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                              </Button>
+                            </>
+                          )}
+
+                          {/* Reject waitlist */}
+                          {reg.status === "waitlist" && (
                             <Button
                               size="sm"
                               variant="ghost"
                               className="h-7 px-2 text-xs text-red-400 hover:bg-red-50"
+                              title="Rechazar"
                               onClick={() => openRejectDialog(reg.id)}
                             >
                               <XCircle className="w-3.5 h-3.5" />
                             </Button>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -467,12 +591,16 @@ export default function InscripcionesAdminPage() {
               </DialogHeader>
 
               <div className="space-y-5 mt-2">
-                {/* Status */}
-                <div className="flex items-center gap-3">
-                  <span className={`px-3 py-1 rounded-full text-sm font-medium border ${STATUS_COLORS[selectedReg.status]}`}>
+                {/* Status badges */}
+                <div className="flex flex-wrap items-center gap-3">
+                  <span
+                    className={`px-3 py-1 rounded-full text-sm font-medium border ${STATUS_COLORS[selectedReg.status]}`}
+                  >
                     {STATUS_LABELS[selectedReg.status]}
                   </span>
-                  <span className={`px-3 py-1 rounded-full text-sm font-medium ${PAYMENT_COLORS[selectedReg.paymentStatus]}`}>
+                  <span
+                    className={`px-3 py-1 rounded-full text-sm font-medium ${PAYMENT_COLORS[selectedReg.paymentStatus]}`}
+                  >
                     Pago: {PAYMENT_LABELS[selectedReg.paymentStatus]}
                   </span>
                   {selectedReg.paymentAmount && (
@@ -482,11 +610,59 @@ export default function InscripcionesAdminPage() {
                   )}
                 </div>
 
+                {/* Category capacity */}
+                {!statsLoading && categoryStats && (
+                  <div className="bg-slate-50 rounded-lg p-3 border border-slate-200">
+                    <p className="text-xs font-semibold text-slate-400 uppercase mb-2 flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5" /> Cupos en {categoryStats.categoryName}
+                    </p>
+                    <div className="flex flex-wrap gap-4 text-sm">
+                      {categoryStats.maxPairs !== null && (
+                        <span className="text-slate-600">
+                          Cupo máx: <strong>{categoryStats.maxPairs}</strong>
+                        </span>
+                      )}
+                      <span className="text-emerald-700">
+                        Aprobadas: <strong>{categoryStats.approvedCount}</strong>
+                      </span>
+                      <span className="text-blue-600">
+                        En espera: <strong>{categoryStats.waitlistCount}</strong>
+                      </span>
+                      {categoryStats.spotsLeft !== null ? (
+                        <span className={categoryStats.spotsLeft > 0 ? "text-emerald-700 font-semibold" : "text-red-600 font-semibold"}>
+                          Disponibles: {categoryStats.spotsLeft}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">Sin límite de cupos</span>
+                      )}
+                    </div>
+                    {categoryStats.spotsLeft !== null && categoryStats.spotsLeft === 0 && (
+                      <p className="text-xs text-red-500 flex items-center gap-1 mt-2">
+                        <Ban className="w-3.5 h-3.5" />
+                        Categoría llena — libera un cupo cancelando una inscripción aprobada para poder promover.
+                      </p>
+                    )}
+                  </div>
+                )}
+                {statsLoading && (
+                  <div className="h-14 bg-slate-50 rounded-lg border animate-pulse" />
+                )}
+
                 {/* Players */}
                 <div className="grid grid-cols-2 gap-4">
                   {[
-                    { label: "Jugador 1", name: selectedReg.player1Name, email: selectedReg.player1Email, phone: selectedReg.player1Phone },
-                    { label: "Jugador 2", name: selectedReg.player2Name, email: selectedReg.player2Email, phone: selectedReg.player2Phone },
+                    {
+                      label: "Jugador 1",
+                      name: selectedReg.player1Name,
+                      email: selectedReg.player1Email,
+                      phone: selectedReg.player1Phone,
+                    },
+                    {
+                      label: "Jugador 2",
+                      name: selectedReg.player2Name,
+                      email: selectedReg.player2Email,
+                      phone: selectedReg.player2Phone,
+                    },
                   ].map((p) => (
                     <div key={p.label} className="border rounded-lg p-3 space-y-1">
                       <p className="text-xs font-semibold text-slate-400 uppercase">{p.label}</p>
@@ -523,8 +699,18 @@ export default function InscripcionesAdminPage() {
                             <div>
                               <p className="text-sm font-medium">{proof.fileName}</p>
                               <p className="text-xs text-slate-400">
-                                Subido: {new Date(proof.uploadedAt).toLocaleDateString("es-CL")} —
-                                Estado: <span className={proof.reviewStatus === "accepted" ? "text-emerald-600" : proof.reviewStatus === "rejected" ? "text-red-500" : "text-amber-600"}>{proof.reviewStatus}</span>
+                                Subido: {new Date(proof.uploadedAt).toLocaleDateString("es-CL")} — Estado:{" "}
+                                <span
+                                  className={
+                                    proof.reviewStatus === "accepted"
+                                      ? "text-emerald-600"
+                                      : proof.reviewStatus === "rejected"
+                                        ? "text-red-500"
+                                        : "text-amber-600"
+                                  }
+                                >
+                                  {proof.reviewStatus}
+                                </span>
                               </p>
                             </div>
                           </div>
@@ -544,9 +730,11 @@ export default function InscripcionesAdminPage() {
                 )}
 
                 {/* Actions */}
-                <div className="border-t pt-4 space-y-2">
-                  <p className="text-xs font-semibold text-slate-400 uppercase mb-3">Acciones</p>
+                <div className="border-t pt-4 space-y-3">
+                  <p className="text-xs font-semibold text-slate-400 uppercase">Acciones</p>
+
                   <div className="flex flex-wrap gap-2">
+                    {/* Verify / reject payment */}
                     {selectedReg.paymentStatus === "under_review" && selectedReg.status !== "approved" && (
                       <>
                         <Button
@@ -561,14 +749,18 @@ export default function InscripcionesAdminPage() {
                           size="sm"
                           variant="outline"
                           className="border-red-300 text-red-600 gap-1.5"
-                          onClick={() => { setDetailOpen(false); openPaymentRejectDialog(selectedReg.id); }}
+                          onClick={() => {
+                            setDetailOpen(false);
+                            openPaymentRejectDialog(selectedReg.id);
+                          }}
                         >
                           <XCircle className="w-3.5 h-3.5" /> Rechazar pago
                         </Button>
                       </>
                     )}
 
-                    {(selectedReg.status === "pending" || selectedReg.status === "waitlist") && selectedReg.paymentStatus === "verified" && (
+                    {/* Approve (pending with verified payment) */}
+                    {selectedReg.status === "pending" && selectedReg.paymentStatus === "verified" && (
                       <Button
                         size="sm"
                         className="bg-emerald-600 hover:bg-emerald-700 gap-1.5"
@@ -579,6 +771,34 @@ export default function InscripcionesAdminPage() {
                       </Button>
                     )}
 
+                    {/* Promote from waitlist */}
+                    {selectedReg.status === "waitlist" && (
+                      <div className="flex flex-col gap-2 w-full">
+                        {selectedReg.paymentStatus !== "verified" ? (
+                          <div className="flex items-center gap-2 text-sm text-amber-600 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+                            <AlertTriangle className="w-4 h-4 shrink-0" />
+                            <span>Debes verificar el pago antes de poder promover esta solicitud.</span>
+                          </div>
+                        ) : categoryStats && categoryStats.spotsLeft === 0 ? (
+                          <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+                            <Ban className="w-4 h-4 shrink-0" />
+                            <span>No hay cupos disponibles. Cancela una inscripción aprobada para liberar espacio.</span>
+                          </div>
+                        ) : (
+                          <Button
+                            size="sm"
+                            className="bg-blue-600 hover:bg-blue-700 gap-1.5 w-fit"
+                            onClick={() => promoteFromWaitlist(selectedReg.id)}
+                            disabled={actionLoading === selectedReg.id}
+                          >
+                            <ArrowUpCircle className="w-4 h-4" />
+                            Promover desde lista de espera
+                          </Button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Move to waitlist / reject (pending) */}
                     {selectedReg.status === "pending" && (
                       <>
                         <Button
@@ -593,18 +813,37 @@ export default function InscripcionesAdminPage() {
                           size="sm"
                           variant="outline"
                           className="border-red-300 text-red-600 gap-1.5"
-                          onClick={() => { setDetailOpen(false); openRejectDialog(selectedReg.id); }}
+                          onClick={() => {
+                            setDetailOpen(false);
+                            openRejectDialog(selectedReg.id);
+                          }}
                         >
                           <XCircle className="w-3.5 h-3.5" /> Rechazar
                         </Button>
                       </>
                     )}
+
+                    {/* Reject waitlist */}
+                    {selectedReg.status === "waitlist" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-red-300 text-red-600 gap-1.5"
+                        onClick={() => {
+                          setDetailOpen(false);
+                          openRejectDialog(selectedReg.id);
+                        }}
+                      >
+                        <XCircle className="w-3.5 h-3.5" /> Rechazar solicitud
+                      </Button>
+                    )}
                   </div>
 
+                  {/* Pending reminder */}
                   {selectedReg.status === "pending" && selectedReg.paymentStatus === "under_review" && (
-                    <p className="text-xs text-amber-600 flex items-center gap-1 mt-2">
+                    <p className="text-xs text-amber-600 flex items-center gap-1">
                       <AlertTriangle className="w-3.5 h-3.5" />
-                      Verifica el pago antes de aprobar la inscripción
+                      Verifica el pago antes de aprobar o promover la inscripción.
                     </p>
                   )}
                 </div>
@@ -631,7 +870,9 @@ export default function InscripcionesAdminPage() {
             />
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setRejectDialogOpen(false)}>Cancelar</Button>
+            <Button variant="ghost" onClick={() => setRejectDialogOpen(false)}>
+              Cancelar
+            </Button>
             <Button
               variant="destructive"
               onClick={confirmReject}
@@ -660,12 +901,10 @@ export default function InscripcionesAdminPage() {
             />
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setPaymentRejectDialogOpen(false)}>Cancelar</Button>
-            <Button
-              variant="destructive"
-              onClick={confirmPaymentReject}
-              disabled={actionLoading !== null}
-            >
+            <Button variant="ghost" onClick={() => setPaymentRejectDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" onClick={confirmPaymentReject} disabled={actionLoading !== null}>
               Rechazar pago
             </Button>
           </DialogFooter>

@@ -337,4 +337,136 @@ router.patch("/:id/mark-waitlist", async (req, res) => {
   return res.json({ ...updated, updatedAt: updated.updatedAt.toISOString() });
 });
 
+// PATCH /api/admin/registration-requests/:id/promote
+// Promotes a waitlist registration to approved if there is capacity and payment is valid
+router.patch("/:id/promote", async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (isNaN(id)) return res.status(400).json({ error: "Invalid ID" });
+
+  const [row] = await db
+    .select({
+      request: registrationRequestsTable,
+      category: categoriesTable,
+      tournament: tournamentsTable,
+    })
+    .from(registrationRequestsTable)
+    .leftJoin(categoriesTable, eq(registrationRequestsTable.categoryId, categoriesTable.id))
+    .leftJoin(tournamentsTable, eq(registrationRequestsTable.tournamentId, tournamentsTable.id))
+    .where(eq(registrationRequestsTable.id, id))
+    .limit(1);
+
+  if (!row) return res.status(404).json({ error: "Solicitud no encontrada" });
+
+  const { request, category, tournament } = row;
+
+  // Must be in waitlist to promote
+  if (request.status !== "waitlist") {
+    return res.status(400).json({
+      error: `Solo se puede promover solicitudes en lista de espera. Estado actual: ${request.status}`,
+    });
+  }
+
+  // Validate payment unless tournament is free
+  if (tournament?.bankAccountEnabled && request.paymentStatus !== "verified") {
+    return res.status(400).json({
+      error: "No se puede promover: el pago aún no ha sido verificado. Verifica el comprobante antes de promover.",
+    });
+  }
+
+  // Check available capacity — only count approved registrations (not waitlist/rejected/cancelled)
+  if (category?.maxPairs) {
+    const [countRow] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(registrationRequestsTable)
+      .where(
+        and(
+          eq(registrationRequestsTable.categoryId, request.categoryId),
+          eq(registrationRequestsTable.status, "approved")
+        )
+      );
+    const approvedCount = countRow?.count ?? 0;
+    if (approvedCount >= category.maxPairs) {
+      return res.status(400).json({
+        error: `No hay cupos disponibles. La categoría tiene ${approvedCount}/${category.maxPairs} inscripciones aprobadas.`,
+        approvedCount,
+        maxPairs: category.maxPairs,
+      });
+    }
+  }
+
+  // Create pair in the pairs table
+  const pairName = request.pairName || `${request.player1Name} / ${request.player2Name}`;
+  const [newPair] = await db
+    .insert(pairsTable)
+    .values({
+      categoryId: request.categoryId,
+      name: pairName,
+      player1Name: request.player1Name,
+      player2Name: request.player2Name,
+      phone: request.player1Phone,
+      email: request.player1Email,
+      notes: request.notes ?? null,
+      registrationStatus: "confirmed",
+    })
+    .returning();
+
+  // Update request status to approved
+  const [updated] = await db
+    .update(registrationRequestsTable)
+    .set({
+      status: "approved",
+      approvedPairId: newPair.id,
+      updatedAt: new Date(),
+    })
+    .where(eq(registrationRequestsTable.id, id))
+    .returning();
+
+  return res.json({
+    ...updated,
+    createdAt: updated.createdAt.toISOString(),
+    updatedAt: updated.updatedAt.toISOString(),
+    approvedPairId: newPair.id,
+    message: "La pareja fue promovida desde lista de espera y quedó inscrita oficialmente.",
+  });
+});
+
+// GET /api/admin/registration-requests/category-stats/:categoryId
+// Returns capacity stats for a category
+router.get("/category-stats/:categoryId", async (req, res) => {
+  const categoryId = parseInt(req.params.categoryId, 10);
+  if (isNaN(categoryId)) return res.status(400).json({ error: "Invalid category ID" });
+
+  const [category] = await db
+    .select()
+    .from(categoriesTable)
+    .where(eq(categoriesTable.id, categoryId))
+    .limit(1);
+
+  if (!category) return res.status(404).json({ error: "Categoría no encontrada" });
+
+  const counts = await db
+    .select({
+      status: registrationRequestsTable.status,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(registrationRequestsTable)
+    .where(eq(registrationRequestsTable.categoryId, categoryId))
+    .groupBy(registrationRequestsTable.status);
+
+  const byStatus = Object.fromEntries(counts.map((c) => [c.status, c.count]));
+  const approvedCount = byStatus["approved"] ?? 0;
+  const waitlistCount = byStatus["waitlist"] ?? 0;
+  const spotsLeft = category.maxPairs ? Math.max(0, category.maxPairs - approvedCount) : null;
+
+  return res.json({
+    categoryId,
+    categoryName: category.name,
+    maxPairs: category.maxPairs,
+    approvedCount,
+    waitlistCount,
+    spotsLeft,
+    allowWaitlist: category.allowWaitlist,
+  });
+});
+
 export default router;
