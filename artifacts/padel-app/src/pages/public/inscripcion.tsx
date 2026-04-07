@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import {
-  Trophy, MapPin, Calendar, ChevronLeft, CheckCircle, Upload, File, X, AlertTriangle, Banknote, Copy,
+  Trophy, MapPin, ChevronLeft, CheckCircle, Upload, File, X, AlertTriangle, Banknote, Copy, ClipboardCopy,
 } from "lucide-react";
 
 interface CategoryPublic {
@@ -30,6 +30,8 @@ interface TournamentPublicDetail {
   startDate: string | null;
   slug: string | null;
   isRegistrationOpen: boolean;
+  paymentConfigMode: string;
+  paymentConfigWarning: "no_global_config" | "global_disabled" | null;
   bankAccountEnabled: boolean;
   bankName: string | null;
   accountType: string | null;
@@ -53,6 +55,23 @@ function BankInfo({ tournament, copiedField, onCopy }: {
   copiedField: string | null;
   onCopy: (value: string, field: string) => void;
 }) {
+  // Warning state: tournament expects global config but it's not set up
+  if (tournament.paymentConfigWarning) {
+    return (
+      <div className="bg-orange-50 border border-orange-200 rounded-lg p-4 space-y-2">
+        <p className="font-semibold text-orange-700 flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4" />
+          Información de pago no disponible
+        </p>
+        <p className="text-sm text-orange-600 leading-relaxed">
+          {tournament.paymentConfigWarning === "no_global_config"
+            ? "El organizador aún no ha configurado los datos bancarios. Contacta al organizador para obtener los datos de transferencia antes de inscribirte."
+            : "La cuenta bancaria global del organizador está deshabilitada. Contacta al organizador para obtener los datos de transferencia."}
+        </p>
+      </div>
+    );
+  }
+
   const fields = [
     { label: "Banco", value: tournament.bankName, key: "bank" },
     { label: "Tipo de cuenta", value: tournament.accountType, key: "type" },
@@ -63,12 +82,30 @@ function BankInfo({ tournament, copiedField, onCopy }: {
     { label: "Teléfono", value: tournament.transferPhone, key: "phone" },
   ].filter((f) => f.value);
 
+  const copyAll = () => {
+    const text = fields.map((f) => `${f.label}: ${f.value}`).join("\n");
+    onCopy(text, "all");
+  };
+
   return (
     <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 space-y-3">
-      <p className="font-semibold text-blue-800 flex items-center gap-2">
-        <Banknote className="w-4 h-4" />
-        Datos para la transferencia
-      </p>
+      <div className="flex items-center justify-between">
+        <p className="font-semibold text-blue-800 flex items-center gap-2">
+          <Banknote className="w-4 h-4" />
+          Datos para la transferencia
+        </p>
+        <button
+          type="button"
+          onClick={copyAll}
+          className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 font-medium border border-blue-200 rounded px-2 py-1 hover:bg-blue-100 transition-colors"
+        >
+          {copiedField === "all" ? (
+            <><CheckCircle className="w-3 h-3" /> ¡Copiado!</>
+          ) : (
+            <><ClipboardCopy className="w-3 h-3" /> Copiar todo</>
+          )}
+        </button>
+      </div>
       <div className="grid gap-2">
         {fields.map((f) => (
           <div key={f.key} className="flex items-center justify-between">
@@ -79,9 +116,14 @@ function BankInfo({ tournament, copiedField, onCopy }: {
             <button
               type="button"
               onClick={() => onCopy(f.value!, f.key)}
-              className="text-blue-500 hover:text-blue-700 p-1.5 rounded hover:bg-blue-100 transition-colors"
+              className="flex items-center gap-1 text-blue-500 hover:text-blue-700 px-2 py-1 rounded hover:bg-blue-100 transition-colors text-xs font-medium ml-2 shrink-0"
+              title="Copiar"
             >
-              <Copy className="w-3.5 h-3.5" />
+              {copiedField === f.key ? (
+                <><CheckCircle className="w-3 h-3" /> Copiado</>
+              ) : (
+                <><Copy className="w-3 h-3" /> Copiar</>
+              )}
             </button>
           </div>
         ))}
@@ -91,9 +133,6 @@ function BankInfo({ tournament, copiedField, onCopy }: {
           <p className="text-xs text-blue-600 font-medium mb-1">Instrucciones</p>
           <p className="text-xs text-blue-700 whitespace-pre-wrap">{tournament.transferInstructions}</p>
         </div>
-      )}
-      {copiedField && (
-        <p className="text-xs text-emerald-600 font-medium">¡Copiado al portapapeles!</p>
       )}
     </div>
   );
@@ -231,8 +270,8 @@ export default function InscripcionPage() {
     if (!player2Phone.trim() || player2Phone.length < 6) return "Ingresa el teléfono del Jugador 2";
     if (!player2Email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(player2Email)) return "Ingresa un email válido para el Jugador 2";
     if (player1Email.toLowerCase() === player2Email.toLowerCase()) return "Los dos jugadores deben tener emails distintos";
-    if (tournament?.bankAccountEnabled && !uploadedFile) return "Debes subir el comprobante de transferencia";
-    if (tournament?.bankAccountEnabled && !paymentAmount) return "Ingresa el monto transferido";
+    if (tournament?.bankAccountEnabled && !tournament.paymentConfigWarning && !uploadedFile) return "Debes subir el comprobante de transferencia";
+    if (tournament?.bankAccountEnabled && !tournament.paymentConfigWarning && !paymentAmount) return "Ingresa el monto transferido";
     return null;
   };
 
@@ -487,7 +526,7 @@ export default function InscripcionPage() {
             </Card>
 
             {/* Payment */}
-            {tournament.bankAccountEnabled && (
+            {(tournament.bankAccountEnabled || tournament.paymentConfigWarning) && (
               <Card className="border-0 shadow-md">
                 <CardHeader>
                   <CardTitle className="text-base">3. Comprobante de pago</CardTitle>
@@ -495,6 +534,8 @@ export default function InscripcionPage() {
                 <CardContent className="space-y-4">
                   <BankInfo tournament={tournament} copiedField={copiedField} onCopy={copyToClipboard} />
 
+                  {/* Hide amount/file fields when payment config is broken — user can't pay yet */}
+                  {!tournament.paymentConfigWarning && <>
                   <div>
                     <Label htmlFor="amount">Monto transferido *</Label>
                     <div className="relative mt-1.5">
@@ -557,6 +598,7 @@ export default function InscripcionPage() {
                       </p>
                     )}
                   </div>
+                  </>}
                 </CardContent>
               </Card>
             )}

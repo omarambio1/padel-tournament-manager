@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Trophy, MapPin, Calendar, Users, ChevronLeft, ArrowRight, Clock, Banknote, Info,
+  Trophy, MapPin, Calendar, Users, ChevronLeft, ArrowRight, Clock, Banknote, Info, Copy, AlertTriangle, CheckCircle,
 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 
@@ -31,6 +31,8 @@ interface TournamentPublicDetail {
   registrationOpenAt: string | null;
   registrationCloseAt: string | null;
   registrationInstructions: string | null;
+  paymentConfigMode: string;
+  paymentConfigWarning: "no_global_config" | "global_disabled" | null;
   bankAccountEnabled: boolean;
   bankName: string | null;
   accountType: string | null;
@@ -258,12 +260,35 @@ export default function TorneoDetailPage() {
         {/* Sidebar */}
         <div className="space-y-6">
           {/* Bank transfer info */}
-          {tournament.bankAccountEnabled && (
+          {tournament.bankAccountEnabled ? (
             <Card className="border-0 shadow-md">
               <CardHeader className="pb-3">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Banknote className="w-4 h-4 text-emerald-500" /> Datos de transferencia
-                </CardTitle>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Banknote className="w-4 h-4 text-emerald-500" /> Datos de transferencia
+                  </CardTitle>
+                  <button
+                    onClick={() => {
+                      const allFields = [
+                        tournament.bankName && `Banco: ${tournament.bankName}`,
+                        tournament.accountType && `Tipo de cuenta: ${tournament.accountType}`,
+                        tournament.accountNumber && `Número de cuenta: ${tournament.accountNumber}`,
+                        tournament.accountHolderName && `Titular: ${tournament.accountHolderName}`,
+                        tournament.accountHolderRut && `RUT: ${tournament.accountHolderRut}`,
+                        tournament.transferEmail && `Correo: ${tournament.transferEmail}`,
+                        tournament.transferPhone && `Teléfono: ${tournament.transferPhone}`,
+                      ].filter(Boolean).join("\n");
+                      copyToClipboard(allFields, "all");
+                    }}
+                    className="flex items-center gap-1 text-xs text-emerald-600 hover:text-emerald-700 font-medium border border-emerald-200 rounded px-2 py-1 hover:bg-emerald-50 transition-colors"
+                  >
+                    {copiedField === "all" ? (
+                      <><CheckCircle className="w-3 h-3" /> ¡Copiado!</>
+                    ) : (
+                      <><Copy className="w-3 h-3" /> Copiar todo</>
+                    )}
+                  </button>
+                </div>
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
                 {[
@@ -281,24 +306,38 @@ export default function TorneoDetailPage() {
                       <p className="text-slate-700 font-medium">{item.value}</p>
                       <button
                         onClick={() => copyToClipboard(item.value!, item.key)}
-                        className="text-xs text-emerald-600 hover:text-emerald-700 font-medium ml-2 shrink-0"
+                        className="flex items-center gap-1 text-xs text-emerald-600 hover:text-emerald-700 font-medium ml-2 shrink-0 border border-emerald-100 rounded px-1.5 py-0.5 hover:bg-emerald-50 transition-colors"
                       >
+                        {copiedField === item.key ? <CheckCircle className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                         {copiedField === item.key ? "¡Copiado!" : "Copiar"}
                       </button>
                     </div>
                     <Separator className="mt-2" />
                   </div>
                 ))}
-
                 {tournament.transferInstructions && (
                   <div className="bg-amber-50 border border-amber-200 rounded-md p-3 mt-2">
                     <p className="text-xs font-medium text-amber-700 mb-1">Instrucciones</p>
-                    <p className="text-xs text-amber-600">{tournament.transferInstructions}</p>
+                    <p className="text-xs text-amber-600 whitespace-pre-wrap">{tournament.transferInstructions}</p>
                   </div>
                 )}
               </CardContent>
             </Card>
-          )}
+          ) : tournament.paymentConfigWarning ? (
+            <Card className="border-0 shadow-md border-orange-200">
+              <CardContent className="pt-5 pb-4 space-y-2">
+                <div className="flex items-center gap-2 text-orange-600">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <p className="text-sm font-semibold">Información de pago no disponible</p>
+                </div>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  {tournament.paymentConfigWarning === "no_global_config"
+                    ? "Este torneo está configurado para usar la cuenta bancaria global del organizador, pero aún no se ha definido ninguna cuenta. Contacta al organizador para obtener los datos de transferencia."
+                    : "La cuenta bancaria global del organizador está deshabilitada. Contacta al organizador para obtener los datos de transferencia."}
+                </p>
+              </CardContent>
+            </Card>
+          ) : null}
 
           {/* CTA */}
           {tournament.isRegistrationOpen && tournament.categories.length > 0 && (

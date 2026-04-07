@@ -11,26 +11,61 @@ import { eq, and, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ObjectStorageService } from "../lib/objectStorage";
 
+interface ResolvedBankData {
+  bankAccountEnabled: boolean;
+  bankName: string | null;
+  accountType: string | null;
+  accountNumber: string | null;
+  accountHolderName: string | null;
+  accountHolderRut: string | null;
+  transferEmail: string | null;
+  transferPhone: string | null;
+  transferInstructions: string | null;
+  paymentConfigMode: string;
+  // Set when tournament expects payment but no valid config found
+  paymentConfigWarning: "no_global_config" | "global_disabled" | null;
+}
+
 // Helper: resolve effective bank account data for a tournament
-async function resolveEffectiveBankData(t: typeof tournamentsTable.$inferSelect) {
+async function resolveEffectiveBankData(t: typeof tournamentsTable.$inferSelect): Promise<ResolvedBankData> {
   if (t.paymentConfigMode === "default_admin_account") {
     const rows = await db.select().from(adminPaymentSettingsTable).where(eq(adminPaymentSettingsTable.id, 1)).limit(1);
-    if (rows.length > 0) {
-      const g = rows[0];
+    if (rows.length === 0) {
+      // No global settings row at all
       return {
-        bankAccountEnabled: g.bankAccountEnabled,
-        bankName: g.bankName,
-        accountType: g.accountType,
-        accountNumber: g.accountNumber,
-        accountHolderName: g.accountHolderName,
-        accountHolderRut: g.accountHolderRut,
-        transferEmail: g.transferEmail,
-        transferPhone: g.transferPhone,
-        transferInstructions: g.transferInstructions,
+        bankAccountEnabled: false,
+        bankName: null, accountType: null, accountNumber: null,
+        accountHolderName: null, accountHolderRut: null,
+        transferEmail: null, transferPhone: null, transferInstructions: null,
+        paymentConfigMode: t.paymentConfigMode,
+        paymentConfigWarning: "no_global_config",
       };
     }
-    // If no global settings found, return disabled
-    return { bankAccountEnabled: false, bankName: null, accountType: null, accountNumber: null, accountHolderName: null, accountHolderRut: null, transferEmail: null, transferPhone: null, transferInstructions: null };
+    const g = rows[0];
+    if (!g.bankAccountEnabled) {
+      // Global settings exist but are disabled
+      return {
+        bankAccountEnabled: false,
+        bankName: null, accountType: null, accountNumber: null,
+        accountHolderName: null, accountHolderRut: null,
+        transferEmail: null, transferPhone: null, transferInstructions: null,
+        paymentConfigMode: t.paymentConfigMode,
+        paymentConfigWarning: "global_disabled",
+      };
+    }
+    return {
+      bankAccountEnabled: g.bankAccountEnabled,
+      bankName: g.bankName,
+      accountType: g.accountType,
+      accountNumber: g.accountNumber,
+      accountHolderName: g.accountHolderName,
+      accountHolderRut: g.accountHolderRut,
+      transferEmail: g.transferEmail,
+      transferPhone: g.transferPhone,
+      transferInstructions: g.transferInstructions,
+      paymentConfigMode: t.paymentConfigMode,
+      paymentConfigWarning: null,
+    };
   }
   // Use tournament's own settings
   return {
@@ -43,6 +78,8 @@ async function resolveEffectiveBankData(t: typeof tournamentsTable.$inferSelect)
     transferEmail: t.transferEmail,
     transferPhone: t.transferPhone,
     transferInstructions: t.transferInstructions,
+    paymentConfigMode: t.paymentConfigMode,
+    paymentConfigWarning: null,
   };
 }
 
