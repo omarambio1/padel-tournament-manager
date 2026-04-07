@@ -143,7 +143,7 @@ export default function InscripcionesAdminPage() {
 
   const fetchPromotableAlerts = useCallback(async () => {
     try {
-      const res = await fetch("/api/admin/registration-requests/promotable-alerts");
+      const res = await fetch("/api/admin/registration-requests/promotable-alerts", { credentials: "include" });
       if (res.ok) setPromotableAlerts(await res.json());
     } catch {
       // non-critical
@@ -156,9 +156,10 @@ export default function InscripcionesAdminPage() {
       const params = new URLSearchParams();
       if (filterStatus !== "all") params.set("status", filterStatus);
       if (filterPaymentStatus !== "all") params.set("paymentStatus", filterPaymentStatus);
-      const res = await fetch(`/api/admin/registration-requests?${params.toString()}`);
+      const res = await fetch(`/api/admin/registration-requests?${params.toString()}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Error al cargar solicitudes");
       const data = await res.json();
-      setRegistrations(data);
+      setRegistrations(Array.isArray(data) ? data : []);
     } catch {
       toast({ title: "Error al cargar solicitudes", variant: "destructive" });
     } finally {
@@ -174,7 +175,7 @@ export default function InscripcionesAdminPage() {
   const fetchCategoryStats = useCallback(async (categoryId: number) => {
     setStatsLoading(true);
     try {
-      const res = await fetch(`/api/admin/registration-requests/category-stats/${categoryId}`);
+      const res = await fetch(`/api/admin/registration-requests/category-stats/${categoryId}`, { credentials: "include" });
       if (res.ok) setCategoryStats(await res.json());
     } catch {
       // non-critical
@@ -195,6 +196,7 @@ export default function InscripcionesAdminPage() {
     try {
       const res = await fetch(`/api/admin/registration-requests/${id}/${endpoint}`, {
         method: "PATCH",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: body ? JSON.stringify(body) : undefined,
       });

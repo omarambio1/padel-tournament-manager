@@ -75,7 +75,7 @@ export default function ConfiguracionPage() {
   const load = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/settings/payment");
+      const res = await fetch("/api/admin/settings/payment", { credentials: "include" });
       if (!res.ok) throw new Error("Error al cargar configuración");
       const data: PaymentSettings = await res.json();
       setSettings(data);
@@ -104,6 +104,7 @@ export default function ConfiguracionPage() {
     try {
       const res = await fetch("/api/admin/settings/payment", {
         method: "PUT",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           bankAccountEnabled,

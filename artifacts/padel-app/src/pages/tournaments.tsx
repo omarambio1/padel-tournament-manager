@@ -72,6 +72,7 @@ function TournamentFormDialog({ open, onClose, editData }: {
         // Use fetch directly so paymentConfigMode is included
         const res = await fetch(`/api/tournaments/${editData.id}`, {
           method: "PUT",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(data),
         });
@@ -81,6 +82,7 @@ function TournamentFormDialog({ open, onClose, editData }: {
         // Use fetch directly for create too
         const res = await fetch("/api/tournaments", {
           method: "POST",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(data),
         });

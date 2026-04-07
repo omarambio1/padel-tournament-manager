@@ -535,7 +535,8 @@ export default function InscripcionPage() {
                   <BankInfo tournament={tournament} copiedField={copiedField} onCopy={copyToClipboard} />
 
                   {/* Hide amount/file fields when payment config is broken — user can't pay yet */}
-                  {!tournament.paymentConfigWarning && <>
+                  {!tournament.paymentConfigWarning && (
+                  <div className="space-y-4">
                   <div>
                     <Label htmlFor="amount">Monto transferido *</Label>
                     <div className="relative mt-1.5">
@@ -598,7 +599,7 @@ export default function InscripcionPage() {
                       </p>
                     )}
                   </div>
-                  </>}
+                  </div>)}
                 </CardContent>
               </Card>
             )}
