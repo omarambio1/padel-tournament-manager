@@ -479,6 +479,17 @@ export interface GenerateBracketBody {
   includeThirdPlace?: boolean;
 }
 
+export interface RequestUploadUrlBody {
+  name: string;
+  size: number;
+  contentType: string;
+}
+
+export interface RequestUploadUrlResponse {
+  uploadURL: string;
+  objectPath: string;
+}
+
 export type ListTournamentsParams = {
   status?: ListTournamentsStatus;
 };

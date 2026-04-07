@@ -12,10 +12,11 @@ Full-stack padel tournament management web application for club organizers. Buil
 - **TypeScript version**: 5.9
 - **API framework**: Express 5 + Pino logger
 - **Database**: PostgreSQL + Drizzle ORM
-- **Validation**: Zod (`zod/v4`), `drizzle-zod`
+- **Validation**: Zod, `drizzle-zod`
 - **API codegen**: Orval (from OpenAPI spec → React Query hooks + Zod schemas)
 - **Frontend**: React + Vite, wouter routing, Tailwind CSS v4, shadcn/ui
 - **Auth**: Session-based (express-session)
+- **Object Storage**: Replit Object Storage (GCS-backed) for payment proof uploads
 
 ## Project Structure
 
@@ -35,10 +36,11 @@ lib/
 
 - Session-based via `express-session`
 - Demo credentials: `admin / admin123` (admin role), `operador / op123` (operator role)
-- Session secret: `SESSION_SECRET` env var (set to `padel-salt-2024`)
+- Session secret: `SESSION_SECRET` env var
 
 ## Features Implemented
 
+### Core Tournament Management
 - **Auth**: Login/logout with session, role-based (admin/operator/public)
 - **Dashboard**: Summary stats, recent results, pending matches by category
 - **Tournaments**: Full CRUD, status management (draft/registration/in_progress/finished)
@@ -49,6 +51,41 @@ lib/
 - **Standings**: Automatic recalculation on result submit, tiebreakers: pts → set diff → game diff → head-to-head
 - **Bracket**: Automatic generation from group qualifiers (1A vs 2B crossover), result entry, champion tracking
 
+### Public Registration System (New)
+- **Public tournament listing**: `/torneos` - pagina pública con torneos abiertos a inscripción
+- **Tournament detail page**: `/torneos/:slug` - información completa + datos bancarios + categorías con cupos
+- **Registration form**: `/torneos/:slug/inscripcion?categoria=:id` - formulario de inscripción para pareja
+  - Datos de jugador 1 y jugador 2 (nombre, email, teléfono)
+  - Selección de categoría
+  - Upload de comprobante de pago via presigned URL a Object Storage
+- **Admin registration panel**: `/admin/inscripciones` - gestión completa de solicitudes
+  - Tabla con filtros por estado, torneo, búsqueda
+  - Estadísticas: total, pendientes, pagos por verificar, aprobados
+  - Dialog de detalle con acciones: aprobar, rechazar, poner en lista de espera, verificar/rechazar pago
+  - Aprobación automáticamente crea la pareja en el torneo
+
+### Tournament Registration Config (per-tournament fields)
+- `slug` - URL amigable para acceso público
+- `publicRegistrationEnabled` - habilita la página pública
+- `registrationOpenAt / registrationCloseAt` - período de inscripción
+- `registrationInstructions` - instrucciones para inscribirse
+- `bankAccountEnabled / bankName / accountType / accountNumber / accountHolderName / accountHolderRut / transferEmail / transferPhone / transferInstructions` - datos bancarios para transferencia
+
+### Category Registration Config (per-category fields)
+- `isPublicRegistrationEnabled` - habilita inscripción para esa categoría
+- `maxPairs` - cupo máximo
+- `allowWaitlist` - permite lista de espera cuando cupo lleno
+- `entryFee` - costo de inscripción
+- `registrationVisibleOrder` - orden de visualización en la página pública
+
+## Database Schema (Key Tables)
+
+### New Tables
+- `registration_requests` - solicitudes de inscripción de parejas
+  - Status: pending, approved, rejected, waitlist, cancelled
+  - Payment status: pending, under_review, verified, rejected, not_required
+- `registration_payment_proofs` - comprobantes de pago subidos (objectPath en Object Storage)
+
 ## Key Commands
 
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from OpenAPI spec
@@ -58,8 +95,14 @@ lib/
 ## API Routes
 
 All routes prefixed with `/api/`:
+
+### Auth
 - `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`
+
+### Dashboard
 - `GET /dashboard/summary`, `GET /dashboard/recent-results`, `GET /dashboard/pending-matches`
+
+### Tournament Management (admin)
 - `GET|POST /tournaments`, `GET|PUT|DELETE /tournaments/:id`
 - `GET|POST /tournaments/:id/categories`, `GET|PUT|DELETE /tournaments/:id/categories/:id`
 - `GET|POST /tournaments/:t/categories/:c/pairs`, `GET|PUT|DELETE .../pairs/:id`
@@ -68,9 +111,32 @@ All routes prefixed with `/api/`:
 - `GET /tournaments/:t/categories/:c/standings`
 - `GET /tournaments/:t/categories/:c/bracket`, `POST .../bracket/generate`, `PUT .../bracket/matches/:id/result`
 
+### Public Registration
+- `GET /public/tournaments` - list open tournaments
+- `GET /public/tournaments/:slug` - tournament detail + categories
+- `POST /public/tournaments/:slug/register` - submit registration request
+- `POST /storage/uploads/request-url` - get presigned upload URL for payment proof
+
+### Admin Registration Management
+- `GET /admin/registration-requests` - list all requests (with filters)
+- `GET /admin/registration-requests/:id` - request detail
+- `POST /admin/registration-requests/:id/approve` - approve (creates pair)
+- `POST /admin/registration-requests/:id/reject` - reject (requires adminNotes)
+- `POST /admin/registration-requests/:id/waitlist` - put on waitlist
+- `POST /admin/registration-requests/:id/verify-payment` - verify payment proof
+- `POST /admin/registration-requests/:id/reject-payment` - reject payment proof
+- `GET /admin/registration-requests/proof-file` - serve payment proof from Object Storage
+
 ## Design
 
 - Emerald green primary color (`hsl(158 64% 42%)`)
 - Dark navy sidebar
 - Light background with card-based content areas
 - Responsive: mobile sidebar overlay + desktop sidebar
+
+## Demo Data
+
+Seeded tournament: "Campus semana santa" (slug: `campus-semana-santa-2025`)
+- Bank: Banco Estado, account 1234567-8, holder: Club Padel Santiago
+- Categories: Tercera ($25.000, max 16 pairs), Cuarta ($20.000, max 12 pairs)
+- Sample registrations: 1 approved, 1 under_review, 1 pending

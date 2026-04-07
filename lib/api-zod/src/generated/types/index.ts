@@ -43,6 +43,8 @@ export * from "./pair";
 export * from "./pairRegistrationStatus";
 export * from "./pendingMatchSummary";
 export * from "./recentResult";
+export * from "./requestUploadUrlBody";
+export * from "./requestUploadUrlResponse";
 export * from "./setResult";
 export * from "./standing";
 export * from "./submitResultBody";

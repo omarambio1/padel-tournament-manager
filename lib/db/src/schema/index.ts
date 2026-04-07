@@ -6,3 +6,4 @@ export * from "./groups";
 export * from "./matches";
 export * from "./standings";
 export * from "./brackets";
+export * from "./registrations";

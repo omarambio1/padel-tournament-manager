@@ -9,6 +9,9 @@ import groupsRouter from "./groups";
 import matchesRouter from "./matches";
 import standingsRouter from "./standings";
 import bracketsRouter from "./brackets";
+import storageRouter from "./storage";
+import publicRouter from "./public";
+import adminRegistrationsRouter from "./admin-registrations";
 
 const router: IRouter = Router();
 
@@ -22,5 +25,8 @@ router.use("/tournaments/:tournamentId/categories/:categoryId/groups", groupsRou
 router.use("/tournaments/:tournamentId/categories/:categoryId/matches", matchesRouter);
 router.use("/tournaments/:tournamentId/categories/:categoryId/standings", standingsRouter);
 router.use("/tournaments/:tournamentId/categories/:categoryId/brackets", bracketsRouter);
+router.use(storageRouter);
+router.use("/public", publicRouter);
+router.use("/admin/registration-requests", adminRegistrationsRouter);
 
 export default router;

@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp, pgEnum, integer, boolean } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, pgEnum, integer, boolean, numeric } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { tournamentsTable } from "./tournaments";
@@ -29,6 +29,13 @@ export const categoriesTable = pgTable("categories", {
   status: categoryStatusEnum("status").notNull().default("pending"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
+
+  // Public registration fields
+  isPublicRegistrationEnabled: boolean("is_public_registration_enabled").notNull().default(false),
+  maxPairs: integer("max_pairs"),
+  allowWaitlist: boolean("allow_waitlist").notNull().default(false),
+  entryFee: numeric("entry_fee", { precision: 10, scale: 2 }),
+  registrationVisibleOrder: integer("registration_visible_order").notNull().default(0),
 });
 
 export const insertCategorySchema = createInsertSchema(categoriesTable).omit({ id: true, createdAt: true, updatedAt: true });

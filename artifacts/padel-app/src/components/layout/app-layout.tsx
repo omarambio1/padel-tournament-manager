@@ -10,6 +10,8 @@ import {
   Menu,
   X,
   Users,
+  ClipboardList,
+  Globe,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -17,6 +19,7 @@ import { cn } from "@/lib/utils";
 const navItems = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/tournaments", label: "Torneos", icon: Trophy },
+  { href: "/admin/inscripciones", label: "Inscripciones", icon: ClipboardList },
 ];
 
 function NavItem({ href, label, icon: Icon, onNav }: {
@@ -81,6 +84,16 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         {navItems.map((item) => (
           <NavItem key={item.href} {...item} onNav={() => setMobileOpen(false)} />
         ))}
+
+        {/* Public portal link */}
+        <div className="pt-3 mt-3 border-t border-sidebar-border">
+          <a href="/torneos" target="_blank" rel="noopener noreferrer">
+            <div className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-sidebar-foreground/50 hover:text-sidebar-foreground hover:bg-sidebar-accent transition-all cursor-pointer">
+              <Globe className="w-4 h-4 shrink-0" />
+              <span>Portal público</span>
+            </div>
+          </a>
+        </div>
       </nav>
 
       {/* User */}

@@ -3,7 +3,28 @@ import { db } from "@workspace/db";
 import { categoriesTable, pairsTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { count } from "drizzle-orm";
-import { CreateCategoryBody, UpdateCategoryBody } from "@workspace/api-zod";
+import { z } from "zod";
+
+const CategoryWriteBody = z.object({
+  name: z.string().min(1).max(200).optional(),
+  type: z.enum(["open","primera","segunda","tercera","cuarta","quinta","sexta","damas_a","damas_b","damas_c","mixto_a","mixto_b","mixto_c","custom"]).optional(),
+  isEnabled: z.boolean().optional(),
+  groupFormat: z.enum(["round_robin","short_cross"]).optional(),
+  pairsPerGroup: z.number().int().optional(),
+  qualifiersPerGroup: z.number().int().optional(),
+  pointsWin: z.number().int().optional(),
+  pointsLoss: z.number().int().optional(),
+  pointsWalkover: z.number().int().optional(),
+  hasBracket: z.boolean().optional(),
+  allowManualFixture: z.boolean().optional(),
+  status: z.enum(["pending","active","cancelled","finished"]).optional(),
+  // Public registration
+  isPublicRegistrationEnabled: z.boolean().optional(),
+  maxPairs: z.number().int().positive().optional().nullable(),
+  allowWaitlist: z.boolean().optional(),
+  entryFee: z.number().nonnegative().optional().nullable(),
+  registrationVisibleOrder: z.number().int().optional(),
+});
 
 const router = Router({ mergeParams: true });
 
@@ -34,13 +55,14 @@ router.post("/", async (req, res) => {
   const tournamentId = parseInt(req.params.tournamentId, 10);
   if (isNaN(tournamentId)) return res.status(400).json({ error: "Invalid tournament ID" });
 
-  const parsed = CreateCategoryBody.safeParse(req.body);
+  const parsed = CategoryWriteBody.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "Invalid request body", details: parsed.error.issues });
   }
+  if (!parsed.data.name) return res.status(400).json({ error: "name is required" });
 
   const data = parsed.data;
-  const inserted = await db
+  const [cat] = await db
     .insert(categoriesTable)
     .values({
       tournamentId,
@@ -56,11 +78,15 @@ router.post("/", async (req, res) => {
       hasBracket: data.hasBracket ?? true,
       allowManualFixture: data.allowManualFixture ?? false,
       status: "pending",
+      isPublicRegistrationEnabled: data.isPublicRegistrationEnabled ?? false,
+      maxPairs: data.maxPairs ?? null,
+      allowWaitlist: data.allowWaitlist ?? false,
+      entryFee: data.entryFee != null ? String(data.entryFee) : null,
+      registrationVisibleOrder: data.registrationVisibleOrder ?? 0,
     })
     .returning();
 
-  const cat = inserted[0];
-  return res.status(201).json({ ...cat, pairCount: 0, createdAt: cat.createdAt.toISOString() });
+  return res.status(201).json({ ...cat, pairCount: 0, entryFee: cat.entryFee ?? null, createdAt: cat.createdAt.toISOString(), updatedAt: cat.updatedAt.toISOString() });
 });
 
 router.get("/:id", async (req, res) => {
@@ -120,7 +146,7 @@ router.put("/:id", async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid ID" });
 
-  const parsed = UpdateCategoryBody.safeParse(req.body);
+  const parsed = CategoryWriteBody.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "Invalid request body", details: parsed.error.issues });
   }
@@ -139,6 +165,11 @@ router.put("/:id", async (req, res) => {
   if (data.hasBracket !== undefined) updateData.hasBracket = data.hasBracket;
   if (data.allowManualFixture !== undefined) updateData.allowManualFixture = data.allowManualFixture;
   if (data.status !== undefined) updateData.status = data.status;
+  if (data.isPublicRegistrationEnabled !== undefined) updateData.isPublicRegistrationEnabled = data.isPublicRegistrationEnabled;
+  if (data.maxPairs !== undefined) updateData.maxPairs = data.maxPairs;
+  if (data.allowWaitlist !== undefined) updateData.allowWaitlist = data.allowWaitlist;
+  if (data.entryFee !== undefined) updateData.entryFee = data.entryFee != null ? String(data.entryFee) : null;
+  if (data.registrationVisibleOrder !== undefined) updateData.registrationVisibleOrder = data.registrationVisibleOrder;
 
   const updated = await db
     .update(categoriesTable)
@@ -150,7 +181,7 @@ router.put("/:id", async (req, res) => {
 
   const cat = updated[0];
   const pairCount = await db.select({ count: count() }).from(pairsTable).where(eq(pairsTable.categoryId, id));
-  return res.json({ ...cat, pairCount: pairCount[0].count, createdAt: cat.createdAt.toISOString() });
+  return res.json({ ...cat, entryFee: cat.entryFee ?? null, pairCount: pairCount[0].count, createdAt: cat.createdAt.toISOString(), updatedAt: cat.updatedAt.toISOString() });
 });
 
 router.delete("/:id", async (req, res) => {

@@ -10,6 +10,10 @@ import TournamentsPage from "@/pages/tournaments";
 import TournamentDetailPage from "@/pages/tournament-detail";
 import CategoryDetailPage from "@/pages/category-detail";
 import AppLayout from "@/components/layout/app-layout";
+import TorneosPublicPage from "@/pages/public/torneos";
+import TorneoDetailPage from "@/pages/public/torneo-detail";
+import InscripcionPage from "@/pages/public/inscripcion";
+import InscripcionesAdminPage from "@/pages/admin/inscripciones";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -48,11 +52,21 @@ function ProtectedRoute({ component: Component }: { component: React.ComponentTy
 function Router() {
   return (
     <Switch>
+      {/* Auth */}
       <Route path="/login" component={LoginPage} />
+
+      {/* Public - no auth required */}
+      <Route path="/torneos" component={TorneosPublicPage} />
+      <Route path="/torneos/:slug/inscripcion" component={InscripcionPage} />
+      <Route path="/torneos/:slug" component={TorneoDetailPage} />
+
+      {/* Protected admin routes */}
       <Route path="/" component={() => <ProtectedRoute component={DashboardPage} />} />
       <Route path="/tournaments" component={() => <ProtectedRoute component={TournamentsPage} />} />
       <Route path="/tournaments/:id" component={() => <ProtectedRoute component={TournamentDetailPage} />} />
       <Route path="/tournaments/:tournamentId/categories/:categoryId" component={() => <ProtectedRoute component={CategoryDetailPage} />} />
+      <Route path="/admin/inscripciones" component={() => <ProtectedRoute component={InscripcionesAdminPage} />} />
+
       <Route component={NotFound} />
     </Switch>
   );
